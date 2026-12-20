@@ -89,21 +89,31 @@ export class Page {
    */
   async act<T>(fn: () => Promise<T>, opts: { settleMs?: number; timeoutMs?: number } = {}): Promise<ActResult<T>> {
     const { frameId } = await this.mainFrame();
-    let started = false;
-    let stopped = false;
-    let navigated = false;
+    // Plusieurs signaux, car Chrome en déprécie et en ajoute selon les versions
+    // (frameStartedLoading est déprécié, frameStartedNavigating est récent).
+    let pending = false; // une navigation est demandée ou en cours
+    let committed = false; // un nouveau document a remplacé l'ancien
+    let requestedAt = 0;
+    const main = (e: any) => (e.frameId ?? e.frame?.id) === frameId;
     const offs = [
-      this.conn.on("Page.frameStartedLoading", (e) => { if (e.frameId === frameId) { started = true; stopped = false; } }, this.sessionId),
-      this.conn.on("Page.frameStoppedLoading", (e) => { if (e.frameId === frameId) stopped = true; }, this.sessionId),
-      this.conn.on("Page.frameNavigated", (e) => { if (!e.frame.parentId && e.type !== "BackForwardCacheRestore") navigated = true; }, this.sessionId),
+      this.conn.on("Page.frameRequestedNavigation", (e) => { if (main(e)) { pending = true; requestedAt = Date.now(); } }, this.sessionId),
+      this.conn.on("Page.frameStartedNavigating", (e) => { if (main(e)) pending = true; }, this.sessionId),
+      this.conn.on("Page.frameStartedLoading", (e) => { if (main(e)) pending = true; }, this.sessionId),
+      this.conn.on("Page.frameNavigated", (e) => { if (!e.frame.parentId && e.type !== "BackForwardCacheRestore") { committed = true; pending = true; } }, this.sessionId),
+      this.conn.on("Page.lifecycleEvent", (e) => { if (e.frameId === frameId && e.name === "load" && committed) pending = false; }, this.sessionId),
+      this.conn.on("Page.frameStoppedLoading", (e) => { if (main(e) && committed) pending = false; }, this.sessionId),
     ];
     try {
       const value = await fn();
       await sleep(opts.settleMs ?? 400);
       const deadline = Date.now() + (opts.timeoutMs ?? 15_000);
-      while (started && !stopped && Date.now() < deadline) await sleep(100);
-      if (started) await sleep(250); // rendu après chargement
-      return { value, navigated };
+      while (pending && Date.now() < deadline) {
+        // Navigation demandée mais jamais engagée (annulée, téléchargement…) : on n'attend pas 15 s.
+        if (!committed && requestedAt && Date.now() - requestedAt > 5000) break;
+        await sleep(100);
+      }
+      if (committed) await sleep(250); // rendu après chargement
+      return { value, navigated: committed };
     } finally {
       offs.forEach((off) => off());
     }
