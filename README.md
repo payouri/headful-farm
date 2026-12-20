@@ -84,6 +84,8 @@ Cookies, Local Storage et IndexedDB sont conservés. À l'arrêt, Chrome a 20 s 
 La version de Chrome est figée (`farm build --chrome-version …`) : un profil migré vers une version
 plus récente ne peut pas revenir en arrière.
 
+Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`](docs/adr/README.md).
+
 ## Limites connues
 
 - **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. C'est repérable,
