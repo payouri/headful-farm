@@ -16,35 +16,62 @@ Trois objectifs :
 ```bash
 npm install
 npm run farm -- build                      # image Docker (Chrome for Testing figé)
-npm run farm -- create p1 --tz Europe/Paris --lang fr-FR --proxy http://ip:port
+npm run farm -- create p1 --tz Europe/Paris --lang fr-FR --proxy http://ip:port --note "compte A"
 npm run farm -- start p1                   # affiche http://127.0.0.1:9300
-npm run farm -- start p1 --vnc             # + noVNC pour reprendre la main (captcha, connexion)
+npm run farm -- doctor p1                  # l'empreinte colle-t-elle aux réglages ?
 npm run farm -- ls
 npm run farm -- stop p1
 ```
 
-Puis côté agent :
+Sans Docker (Linux avec Xvfb et Chrome installés) : `FARM_RUNTIME=local`, et
+`FARM_CHROME_BIN` si Chrome n'est pas trouvé tout seul.
+
+## Gestion des profils
+
+Côté code, tout passe par `Farm` ; la CLI n'en est qu'une façade.
 
 ```ts
-import { Browser } from "./src/index.ts";
+import { Farm, Browser } from "./src/index.ts";
 
-const browser = await Browser.connect("http://127.0.0.1:9300");
+const farm = new Farm();                       // profils dans ./profiles (ou $FARM_DIR)
+
+// Bail exclusif : un seul agent par profil. Lance le profil si besoin,
+// renouvelle le bail en tâche de fond tant que le processus vit.
+const { endpoint, lease } = await farm.acquire("p1", { holder: "agent-42" });
+// ou : await farm.acquireAny({ holder: "agent-42" }) → premier profil libre
+
+const browser = await Browser.connect(endpoint);
+// … travail de l'agent …
+browser.close();
+lease.release();                               // le profil reste lancé pour la tâche suivante
+```
+
+| Commande | Rôle |
+|---|---|
+| `create`, `set`, `rm` | créer, modifier (signale s'il faut redémarrer), supprimer (`--yes`) |
+| `start`, `stop`, `restart` | `stop` refuse un profil tenu par un agent, sauf `--force` |
+| `ls` | état, détenteur du bail, dernière activité, note |
+| `reap --idle 15m` | arrête les profils sans bail inactifs : à planifier en cron |
+| `release` | libère le bail d'un agent planté |
+| `doctor` | langue, fuseau, écran, WebGL, `navigator.webdriver`, bandeaux, proxy |
+| `backup [--stop]`, `restore [--name]` | archive `.tar.gz` sans caches, profil arrêté |
+
+Chaque profil est un dossier : `profile.json` (réglages, modifiables à la main), `state.json`
+(état), `lease.json` (bail en cours) et `user-data/` (le profil Chrome).
+
+## Ce que l'agent peut appeler
+
+```ts
 const page = await browser.page();
 await page.goto("https://exemple.fr");
-
 console.log(await page.snapshot({ interactiveOnly: true }));
-// # Connexion
 // - heading "Connexion" [level=1]
 // - textbox "E-mail" [ref=e17]
 // - button "Se connecter" [ref=e20]
-
 await page.fill("e17", "moi@exemple.fr");   // clic + Ctrl+A + frappe humaine
 await page.click("e20");                     // trajectoire de souris, puis clic
 console.log(await page.diff());              // seulement ce qui a changé
-browser.close();                              // Chrome et le profil restent ouverts
 ```
-
-## Ce que l'agent peut appeler
 
 | Méthode | Rôle | Coût en tokens |
 |---|---|---|
@@ -106,7 +133,8 @@ Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`]
 ```
 docker/Dockerfile        image : Debian slim + Xvfb + Chrome for Testing + noVNC
 docker/entrypoint.sh     démarrage, hygiène du profil, arrêt propre (marche aussi hors Docker)
-src/cli.ts               orchestrateur `farm`
+src/cli.ts               CLI `farm` (façade de src/farm)
+src/farm/                profils : stockage, runtimes Docker et local, baux, doctor, sauvegardes
 src/browser.ts           connexion à un Chrome lancé
 src/cdp/connection.ts    client CDP sans dépendance (WebSocket natif)
 src/cdp/page.ts          actions humaines + lecture économe
@@ -115,4 +143,4 @@ src/human/               souris, clavier, aléa
 examples/demo.ts
 ```
 
-Prérequis : Node ≥ 22.4, Docker.
+Prérequis : Node ≥ 22.4, et Docker (ou Linux + Xvfb + Chrome en runtime local).

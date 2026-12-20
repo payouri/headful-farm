@@ -1,232 +1,193 @@
 #!/usr/bin/env -S npx tsx
 /**
- * farm : gère des profils Chrome, un conteneur Docker par profil.
+ * farm : gère des profils Chrome isolés (un conteneur Docker par profil, ou en local).
  *
- *   farm build [--chrome-version 158.0.8127.107]
- *   farm create <nom> [--tz Europe/Paris] [--lang fr-FR] [--proxy URL] [--screen 1280x800]
- *                     [--memory 1g] [--cpus 1] [--gpu] [--from <profil-modèle>]
- *   farm start <nom> [--vnc]      lance le conteneur, affiche l'endpoint CDP
- *   farm stop <nom>               arrêt propre (Chrome a 20 s pour tout écrire)
- *   farm ls                       profils et état
- *   farm endpoint <nom>           URL http://127.0.0.1:PORT à donner à Browser.connect()
+ * Profils
+ *   farm create <nom> [--tz Europe/Paris] [--lang fr-FR] [--accept-lang …] [--proxy URL]
+ *                     [--screen 1280x800] [--memory 1g] [--cpus 1] [--gpu] [--note …] [--from <modèle>]
+ *   farm set <nom> [mêmes options]      modifie les réglages (redémarrage si besoin)
+ *   farm ls                             profils, état, bail, dernière activité
+ *   farm rm <nom> --yes [--force]       supprime le profil (cookies compris)
+ *
+ * Exécution
+ *   farm start <nom> [--vnc]            lance et affiche l'endpoint CDP
+ *   farm stop <nom> [--force]           arrêt propre (refusé si un agent le tient, sauf --force)
+ *   farm restart <nom> [--vnc] [--force]
+ *   farm endpoint <nom>                 URL à donner à Browser.connect()
  *   farm logs <nom>
- *   farm rm <nom> --yes           supprime le profil (cookies compris)
+ *   farm reap [--idle 15m]              arrête les profils sans bail inactifs depuis --idle
+ *   farm release <nom>                  libère de force un bail (agent planté)
  *
- * Les profils vivent dans $FARM_DIR (par défaut ./profiles) :
- *   profiles/<nom>/profile.json   réglages
- *   profiles/<nom>/user-data/     le --user-data-dir de Chrome
+ * Contrôle et sauvegarde
+ *   farm doctor <nom>                   empreinte annoncée vs réglages du profil
+ *   farm backup <nom> [--out backups] [--stop]
+ *   farm restore <archive.tar.gz> [--name <nouveau>]
+ *
+ * Image
+ *   farm build [--chrome-version 158.0.8127.107]
+ *
+ * Environnement : FARM_DIR (défaut ./profiles), FARM_RUNTIME (docker | local), FARM_IMAGE,
+ * FARM_CHROME_BIN (runtime local).
  */
-import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { Farm, type ProfileConfig } from "./farm/index.ts";
+import { ROOT } from "./farm/runtime.ts";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const FARM_DIR = resolve(process.env.FARM_DIR ?? join(process.cwd(), "profiles"));
-const IMAGE = process.env.FARM_IMAGE ?? "agent-browser-farm/chrome:latest";
-const CDP_BASE = 9300;
-const VNC_BASE = 6300;
-
-interface ProfileConfig {
-  name: string;
-  index: number;
-  tz: string;
-  lang: string;
-  acceptLang?: string;
-  proxy?: string;
-  screen: { w: number; h: number };
-  memory: string;
-  cpus: string;
-  gpu: boolean;
-  createdAt: string;
-}
-
-const cdpPort = (p: ProfileConfig) => CDP_BASE + p.index;
-const vncPort = (p: ProfileConfig) => VNC_BASE + p.index;
-const container = (name: string) => `abf-${name}`;
-const profileDir = (name: string) => join(FARM_DIR, name);
-const userDataDir = (name: string) => join(profileDir(name), "user-data");
+type Flags = Record<string, string | boolean | undefined>;
 
 function die(msg: string): never {
   console.error(`farm: ${msg}`);
   process.exit(1);
 }
 
-function loadProfile(name: string): ProfileConfig {
-  const f = join(profileDir(name), "profile.json");
-  if (!existsSync(f)) die(`profil inconnu : ${name} (farm create ${name})`);
-  return JSON.parse(readFileSync(f, "utf8"));
+function need(name: string | undefined, usage: string): string {
+  if (!name) die(usage);
+  return name;
 }
 
-function allProfiles(): ProfileConfig[] {
-  if (!existsSync(FARM_DIR)) return [];
-  return readdirSync(FARM_DIR)
-    .filter((d) => existsSync(join(FARM_DIR, d, "profile.json")))
-    .map((d) => loadProfile(d));
-}
-
-function docker(args: string[], opts: { quiet?: boolean } = {}): string {
-  const r = spawnSync("docker", args, { encoding: "utf8" });
-  if (r.error) die(`docker introuvable : ${r.error.message}`);
-  if (r.status !== 0) {
-    if (opts.quiet) return "";
-    die(`docker ${args[0]} a échoué :\n${r.stderr.trim()}`);
+/** Options de profil communes à create et set. */
+function profileOptions(f: Flags): Partial<ProfileConfig> {
+  const o: Partial<ProfileConfig> = {};
+  if (f.tz) o.tz = String(f.tz);
+  if (f.lang) o.lang = String(f.lang);
+  if (f["accept-lang"]) o.acceptLang = String(f["accept-lang"]);
+  if (f.proxy !== undefined) o.proxy = f.proxy === "" || f.proxy === "none" ? undefined : String(f.proxy);
+  if (f.memory) o.memory = String(f.memory);
+  if (f.cpus) o.cpus = String(f.cpus);
+  if (f.gpu !== undefined) o.gpu = !!f.gpu;
+  if (f.note) o.note = String(f.note);
+  if (f.screen) {
+    const [w, h] = String(f.screen).split("x").map(Number);
+    if (!w || !h) die("--screen attendu sous la forme 1280x800");
+    o.screen = { w, h };
   }
-  return r.stdout.trim();
+  return o;
 }
 
-function state(name: string): string {
-  return docker(["inspect", "-f", "{{.State.Status}}", container(name)], { quiet: true }) || "arrêté";
+function parseDuration(s: string): number {
+  const m = /^(\d+)\s*(s|m|h|d)?$/.exec(s.trim());
+  if (!m) die(`durée invalide : ${s} (ex. 30s, 15m, 2h)`);
+  return Number(m[1]) * { s: 1e3, m: 6e4, h: 36e5, d: 864e5 }[(m[2] ?? "m") as "s" | "m" | "h" | "d"];
 }
 
-async function waitForCdp(port: number, timeoutMs = 30_000): Promise<string> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/json/version`);
-      if (res.ok) return `http://127.0.0.1:${port}`;
-    } catch {
-      /* pas encore prêt */
-    }
-    await new Promise((r) => setTimeout(r, 300));
-  }
-  throw new Error(`Chrome ne répond pas sur le port ${port} après ${timeoutMs / 1000} s (farm logs)`);
+function ago(iso?: string): string {
+  if (!iso) return "-";
+  const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+  if (s < 60) return `il y a ${s} s`;
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  return `il y a ${Math.round(s / 86400)} j`;
 }
 
-/** Copie un profil modèle sans ses verrous ni ses caches. */
-function cloneUserData(from: string, to: string) {
-  const skip = /(^|\/)(Singleton(Lock|Socket|Cookie)|Cache|Code Cache|GPUCache|ShaderCache|GrShaderCache|GraphiteDawnCache|Crashpad)$/;
-  cpSync(from, to, { recursive: true, filter: (src) => !skip.test(src), verbatimSymlinks: true });
-}
+const ICON = { ok: "✓", warn: "!", fail: "✗", info: "·" } as const;
 
-// --- Commandes -----------------------------------------------------------------
+const farm = new Farm();
 
-const commands: Record<string, (pos: string[], flags: Record<string, string | boolean | undefined>) => Promise<void> | void> = {
-  build(_pos, flags) {
-    const args = ["build", "-t", IMAGE, join(ROOT, "docker")];
-    if (flags["chrome-version"]) args.splice(1, 0, "--build-arg", `CHROME_VERSION=${flags["chrome-version"]}`);
+const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void> = {
+  build(_pos, f) {
+    const args = ["build", "-t", farm.docker.image, join(ROOT, "docker")];
+    if (f["chrome-version"]) args.splice(1, 0, "--build-arg", `CHROME_VERSION=${f["chrome-version"]}`);
     execFileSync("docker", args, { stdio: "inherit" });
   },
 
-  create([name], flags) {
-    if (!name || !/^[a-z0-9][a-z0-9_-]{0,40}$/.test(name)) die("nom attendu : minuscules, chiffres, - et _");
-    if (existsSync(profileDir(name))) die(`le profil ${name} existe déjà`);
-    const used = new Set(allProfiles().map((p) => p.index));
-    let index = 0;
-    while (used.has(index)) index++;
-    const [w, h] = String(flags.screen ?? "1280x800").split("x").map(Number);
-    if (!w || !h) die("--screen attendu sous la forme 1280x800");
-    const cfg: ProfileConfig = {
-      name,
-      index,
-      tz: String(flags.tz ?? "Europe/Paris"),
-      lang: String(flags.lang ?? "fr-FR"),
-      acceptLang: flags["accept-lang"] ? String(flags["accept-lang"]) : undefined,
-      proxy: flags.proxy ? String(flags.proxy) : undefined,
-      screen: { w, h },
-      memory: String(flags.memory ?? "1g"),
-      cpus: String(flags.cpus ?? "1"),
-      gpu: !!flags.gpu,
-      createdAt: new Date().toISOString(),
-    };
-    mkdirSync(userDataDir(name), { recursive: true });
-    if (flags.from) {
-      const src = String(flags.from);
-      loadProfile(src);
-      if (state(src) === "running") die(`arrête d'abord ${src} (farm stop ${src}) pour copier un profil cohérent`);
-      cloneUserData(userDataDir(src), userDataDir(name));
-    }
-    writeFileSync(join(profileDir(name), "profile.json"), JSON.stringify(cfg, null, 2));
-    console.log(`profil ${name} créé (CDP sur 127.0.0.1:${cdpPort(cfg)})`);
+  create([name], f) {
+    const p = farm.create(need(name, "farm create <nom>"), { ...profileOptions(f), from: f.from ? String(f.from) : undefined });
+    console.log(`profil ${p.name} créé (CDP sur 127.0.0.1:${9300 + p.index})`);
+    if (!p.proxy) console.error("attention : sans --proxy, le profil sort avec l'IP de la machine");
   },
 
-  async start([name], flags) {
-    if (!name) die("farm start <nom>");
-    const p = loadProfile(name);
-    const st = state(name);
-    if (st === "running") {
-      console.log(`http://127.0.0.1:${cdpPort(p)}`);
-      return;
-    }
-    if (st !== "arrêté") docker(["rm", container(name)], { quiet: true });
-
-    const uid = process.getuid?.() ?? 1000;
-    const gid = process.getgid?.() ?? 1000;
-    const env: Record<string, string> = {
-      TZ: p.tz,
-      BROWSER_LANG: p.lang,
-      SCREEN_W: String(p.screen.w),
-      SCREEN_H: String(p.screen.h),
-      VNC: flags.vnc ? "1" : "0",
-      GPU: p.gpu ? "1" : "0",
-    };
-    if (p.acceptLang) env.ACCEPT_LANG = p.acceptLang;
-    if (p.proxy) env.PROXY = p.proxy;
-
-    const args = [
-      "run", "-d",
-      "--name", container(name),
-      "--user", `${uid}:${gid}`,
-      "--label", "agent-browser-farm=1",
-      "-v", `${userDataDir(name)}:/profile`,
-      // Publié seulement sur la boucle locale : le port CDP donne le contrôle total du navigateur.
-      "-p", `127.0.0.1:${cdpPort(p)}:9223`,
-      "--shm-size", "1g",
-      "--memory", p.memory,
-      "--cpus", p.cpus,
-      "--stop-timeout", "20",
-      ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-    ];
-    if (flags.vnc) args.push("-p", `127.0.0.1:${vncPort(p)}:6080`);
-    if (p.gpu) args.push("--device", "/dev/dri");
-    args.push(IMAGE);
-
-    docker(args);
-    const endpoint = await waitForCdp(cdpPort(p));
-    console.log(endpoint);
-    if (flags.vnc) console.error(`noVNC : http://127.0.0.1:${vncPort(p)}/vnc.html`);
-  },
-
-  stop([name]) {
-    if (!name) die("farm stop <nom>");
-    loadProfile(name);
-    docker(["stop", container(name)], { quiet: true });
-    docker(["rm", container(name)], { quiet: true });
-    console.log(`${name} arrêté`);
+  set([name], f) {
+    const patch = profileOptions(f);
+    if (!Object.keys(patch).length && f.proxy === undefined) die("rien à modifier (ex. farm set p1 --proxy http://ip:port)");
+    const { config, needsRestart } = farm.set(need(name, "farm set <nom> [options]"), patch);
+    console.log(JSON.stringify(config, null, 2));
+    if (needsRestart) console.error(`le profil tourne : farm restart ${config.name} pour appliquer`);
   },
 
   ls() {
-    const rows = allProfiles().map((p) => ({
-      nom: p.name,
-      état: state(p.name),
-      cdp: `127.0.0.1:${cdpPort(p)}`,
-      tz: p.tz,
-      langue: p.lang,
-      proxy: p.proxy ?? "-",
-      écran: `${p.screen.w}x${p.screen.h}`,
+    const rows = farm.list().map((s) => ({
+      nom: s.config.name,
+      état: s.running ? `en marche (${s.state.runtime})` : "arrêté",
+      bail: s.lease?.holder ?? "-",
+      cdp: `127.0.0.1:${9300 + s.config.index}`,
+      fuseau: s.config.tz,
+      langue: s.config.lang,
+      proxy: s.config.proxy ?? "-",
+      activité: ago(s.state.lastUsedAt),
+      note: s.config.note ?? "",
     }));
     if (!rows.length) console.log("aucun profil (farm create <nom>)");
     else console.table(rows);
   },
 
+  async start([name], f) {
+    const n = need(name, "farm start <nom> [--vnc]");
+    console.log(await farm.start(n, { vnc: !!f.vnc }));
+    if (f.vnc) console.error(`noVNC : ${farm.vncUrl(n)}`);
+  },
+
+  async stop([name], f) {
+    const n = need(name, "farm stop <nom>");
+    await farm.stop(n, { force: !!f.force });
+    console.log(`${n} arrêté`);
+  },
+
+  async restart([name], f) {
+    console.log(await farm.restart(need(name, "farm restart <nom>"), { vnc: !!f.vnc, force: !!f.force }));
+  },
+
   endpoint([name]) {
-    if (!name) die("farm endpoint <nom>");
-    console.log(`http://127.0.0.1:${cdpPort(loadProfile(name))}`);
+    console.log(farm.status(need(name, "farm endpoint <nom>")).endpoint);
   },
 
   logs([name]) {
-    if (!name) die("farm logs <nom>");
-    execFileSync("docker", ["logs", "--tail", "100", container(name)], { stdio: "inherit" });
+    const n = need(name, "farm logs <nom>");
+    const st = farm.status(n);
+    if ((st.state.runtime ?? farm.defaultRuntime) === "docker") console.log(farm.docker.logs(st.config));
+    else {
+      const log = join(farm.store.dir(n), "chrome.log");
+      console.log(existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(-100).join("\n") : "(pas de journal)");
+    }
   },
 
-  rm([name], flags) {
-    if (!name) die("farm rm <nom> --yes");
-    loadProfile(name);
-    if (!flags.yes) die(`supprime aussi les cookies et sessions de ${name} : relance avec --yes`);
-    docker(["rm", "-f", container(name)], { quiet: true });
-    rmSync(profileDir(name), { recursive: true, force: true });
-    console.log(`${name} supprimé`);
+  async reap(_pos, f) {
+    const stopped = await farm.reap(parseDuration(String(f.idle ?? "15m")));
+    console.log(stopped.length ? `arrêtés : ${stopped.join(", ")}` : "rien à arrêter");
+  },
+
+  release([name]) {
+    const n = need(name, "farm release <nom>");
+    console.log(farm.forceRelease(n) ? `bail de ${n} libéré` : `${n} n'avait pas de bail`);
+  },
+
+  async doctor([name]) {
+    const checks = await farm.doctor(need(name, "farm doctor <nom>"));
+    const w = Math.max(...checks.map((c) => c.name.length));
+    for (const c of checks) console.log(`${ICON[c.level]} ${c.name.padEnd(w)}  ${c.detail}`);
+    if (checks.some((c) => c.level === "fail")) process.exitCode = 1;
+  },
+
+  async backup([name], f) {
+    const out = await farm.backup(need(name, "farm backup <nom>"), String(f.out ?? "backups"), { stopFirst: !!f.stop });
+    console.log(out);
+    console.error("l'archive contient les sessions connectées : stocke-la chiffrée (ex. age -r <clé> archive.tar.gz)");
+  },
+
+  restore([archive], f) {
+    const p = farm.restore(need(archive, "farm restore <archive.tar.gz> [--name <nom>]"), f.name ? String(f.name) : undefined);
+    console.log(`profil ${p.name} restauré (CDP sur 127.0.0.1:${9300 + p.index})`);
+  },
+
+  async rm([name], f) {
+    const n = need(name, "farm rm <nom> --yes");
+    farm.store.get(n);
+    if (!f.yes) die(`supprime aussi les cookies et sessions de ${n} : relance avec --yes`);
+    await farm.remove(n, { force: !!f.force });
+    console.log(`${n} supprimé`);
   },
 };
 
@@ -241,9 +202,15 @@ const { positionals, values } = parseArgs({
     memory: { type: "string" },
     cpus: { type: "string" },
     gpu: { type: "boolean" },
+    note: { type: "string" },
     from: { type: "string" },
     vnc: { type: "boolean" },
     yes: { type: "boolean" },
+    force: { type: "boolean" },
+    stop: { type: "boolean" },
+    out: { type: "string" },
+    name: { type: "string" },
+    idle: { type: "string" },
     "chrome-version": { type: "string" },
   },
 });
@@ -251,7 +218,12 @@ const { positionals, values } = parseArgs({
 const [cmd, ...rest] = positionals;
 const run = cmd ? commands[cmd] : undefined;
 if (!run) {
-  console.log(readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]!.replace(/^#!.*\n\/\*\*?/, "").replace(/^ \* ?/gm, ""));
+  const doc = readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]!;
+  console.log(doc.replace(/^#!.*\n\/\*\*?\n?/, "").replace(/^ \* ?/gm, ""));
   process.exit(cmd ? 1 : 0);
 }
-await run(rest, values);
+try {
+  await run(rest, values);
+} catch (e) {
+  die((e as Error).message);
+}

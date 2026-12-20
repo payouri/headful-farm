@@ -1,6 +1,6 @@
 # 0015. Orchestrateur `farm` en CLI sur le binaire docker, profils sur disque
 
-- Statut : Acceptée
+- Statut : Acceptée, complétée par 0019 (bibliothèque `Farm`) et 0020 (runtime local)
 - Date : 2026-12-20
 
 ## Contexte

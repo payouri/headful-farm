@@ -19,7 +19,14 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0012 | [Langue via `LANGUAGE` et `--accept-lang`, fuseau via `TZ`](0012-langue-et-fuseau.md) | Acceptée |
 | 0013 | [WebGL par SwiftShader par défaut, GPU en option](0013-webgl-swiftshader.md) | Acceptée |
 | 0014 | [Hygiène du profil au démarrage et arrêt propre](0014-hygiene-du-profil.md) | Acceptée |
-| 0015 | [Orchestrateur `farm` en CLI sur le binaire docker, profils sur disque](0015-orchestrateur-cli.md) | Acceptée |
+| 0015 | [Orchestrateur `farm` en CLI sur le binaire docker, profils sur disque](0015-orchestrateur-cli.md) | Acceptée, complétée par 0019, 0020 |
 | 0016 | [Un proxy par profil, sans identifiants dans Chrome](0016-proxy-par-profil.md) | Acceptée |
 | 0017 | [`--from` copie un profil modèle, jamais une identité connectée](0017-profil-modele.md) | Acceptée |
 | 0018 | [TypeScript sur Node ≥ 22.4, exécuté par tsx](0018-stack-typescript-node.md) | Acceptée |
+| 0019 | [Gestion des profils dans une bibliothèque `Farm`, la CLI n'est qu'une façade](0019-api-farm-bibliotheque.md) | Acceptée |
+| 0020 | [Runtime local en plus de Docker](0020-runtime-local.md) | Acceptée |
+| 0021 | [Un seul agent par profil, par bail sur fichier avec heartbeat](0021-baux-exclusifs.md) | Acceptée |
+| 0022 | [Arrêt des profils inactifs par commande (`farm reap`), pas par démon](0022-arret-des-inactifs.md) | Acceptée |
+| 0023 | [`farm doctor` compare l'empreinte annoncée aux réglages du profil](0023-doctor-empreinte.md) | Acceptée |
+| 0024 | [Sauvegarde en `.tar.gz` d'un profil arrêté, l'archive est un secret](0024-sauvegardes.md) | Acceptée |
+| 0025 | [Réglages (`profile.json`) et état (`state.json`) séparés, écritures atomiques](0025-config-et-etat-separes.md) | Acceptée |

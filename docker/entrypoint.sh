@@ -42,7 +42,8 @@ fi
 if [[ "$PURGE_CACHE" == "1" ]]; then
   rm -rf "$PROFILE_DIR/Default/Cache" "$PROFILE_DIR/Default/Code Cache" \
          "$PROFILE_DIR/Default/GPUCache" "$PROFILE_DIR/ShaderCache" \
-         "$PROFILE_DIR/GrShaderCache" "$PROFILE_DIR/GraphiteDawnCache"
+         "$PROFILE_DIR/GrShaderCache" "$PROFILE_DIR/GraphiteDawnCache" \
+         "$PROFILE_DIR/Default/DawnWebGPUCache" "$PROFILE_DIR/Default/DawnGraphiteCache"
 fi
 
 # --- Écran virtuel ------------------------------------------------------------
