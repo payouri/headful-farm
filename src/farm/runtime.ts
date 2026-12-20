@@ -85,7 +85,9 @@ const hasCommand = (c: string) => spawnSync("sh", ["-c", `command -v ${c}`]).sta
  * Podman sans root ne gère pas les UID/GID comme Docker : voir les options dans start().
  */
 export function containerEngine(): { bin: string; podman: boolean; rootless: boolean } {
-  const bin = process.env.FARM_DOCKER_BIN ?? (hasCommand("docker") ? "docker" : hasCommand("podman") ? "podman" : "docker");
+  // Docker seulement si son démon répond : le client peut être installé sans le service.
+  const dockerUp = () => hasCommand("docker") && spawnSync("docker", ["info"], { stdio: "ignore", timeout: 5000 }).status === 0;
+  const bin = process.env.FARM_DOCKER_BIN ?? (dockerUp() ? "docker" : hasCommand("podman") ? "podman" : "docker");
   const podman = /podman$/.test(bin) || spawnSync(bin, ["--version"], { encoding: "utf8" }).stdout?.toLowerCase().includes("podman") === true;
   const rootless = podman && spawnSync(bin, ["info", "--format", "{{.Host.Security.Rootless}}"], { encoding: "utf8" }).stdout?.trim() === "true";
   return { bin, podman, rootless };

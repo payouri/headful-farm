@@ -37,7 +37,11 @@ npm ci --silent >/dev/null 2>&1 || npm ci
 # --- Machine -------------------------------------------------------------------------
 say "machine"
 uname -srm
-ENGINE="${FARM_DOCKER_BIN:-$(command -v docker >/dev/null && echo docker || echo podman)}"
+# Docker seulement si son démon répond (le client peut être installé sans le service).
+if [[ -n "${FARM_DOCKER_BIN:-}" ]]; then ENGINE="$FARM_DOCKER_BIN"
+elif command -v docker >/dev/null && timeout 5 docker info >/dev/null 2>&1; then ENGINE=docker
+elif command -v podman >/dev/null; then ENGINE=podman
+else echo "ni Docker (démon actif) ni Podman : rien pour lancer les conteneurs"; exit 1; fi
 echo "moteur de conteneurs : $ENGINE ($("$ENGINE" --version 2>/dev/null))"
 if [[ "$ENGINE" == *podman* ]]; then
   echo "podman sans root : $("$ENGINE" info --format '{{.Host.Security.Rootless}}' 2>/dev/null)"
