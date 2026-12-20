@@ -50,7 +50,39 @@ export function readLease(store: ProfileStore, name: string): LeaseRecord | unde
 export function isStale(l: LeaseRecord | undefined): boolean {
   if (!l) return true;
   if (Date.parse(l.expiresAt) < Date.now()) return true;
+  if (l.pid === 0) return false; // bail CLI : lié au détenteur, pas à un processus
   return l.host === hostname() && !pidAlive(l.pid);
+}
+
+/**
+ * Bail « CLI » : chaque commande est un processus éphémère, le bail est donc lié au nom
+ * du détenteur (pid 0) et prolongé à chaque commande. Refuse si un autre détenteur le tient.
+ */
+export function touchLease(store: ProfileStore, name: string, holder: string, ttlMs: number): LeaseRecord {
+  const cur = readLease(store, name);
+  if (cur && !isStale(cur) && cur.holder !== holder) throw new LeaseBusyError(name, cur);
+  const now = Date.now();
+  const record: LeaseRecord = {
+    holder,
+    pid: 0,
+    host: hostname(),
+    acquiredAt: cur && !isStale(cur) ? cur.acquiredAt : new Date(now).toISOString(),
+    expiresAt: new Date(now + ttlMs).toISOString(),
+  };
+  if (!cur) {
+    try {
+      const fd = openSync(store.file(name, "lease.json"), "wx");
+      writeSync(fd, JSON.stringify(record, null, 2) + "\n");
+      closeSync(fd);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      return touchLease(store, name, holder, ttlMs); // un concurrent vient de le créer
+    }
+  } else {
+    writeJson(store.file(name, "lease.json"), record);
+  }
+  store.setState(name, { lastUsedAt: new Date(now).toISOString() });
+  return record;
 }
 
 export class Lease {

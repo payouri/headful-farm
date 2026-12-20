@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Lanceur utilisable depuis n'importe quel dossier (npm link, ou lien dans le PATH).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+exec node "$ROOT/node_modules/tsx/dist/cli.mjs" "$ROOT/src/cli.ts" "$@"

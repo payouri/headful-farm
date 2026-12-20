@@ -9,6 +9,7 @@
  *   lease.release();
  */
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { backupProfile, restoreProfile } from "./backup.ts";
 import { type Check, probeProfile } from "./doctor.ts";
@@ -46,7 +47,9 @@ export class Farm {
   readonly defaultRuntime: "docker" | "local";
 
   constructor(opts: { root?: string; runtime?: "docker" | "local" } = {}) {
-    this.store = new ProfileStore(resolve(opts.root ?? process.env.FARM_DIR ?? join(process.cwd(), "profiles")));
+    // Hors du dépôt par défaut : la CLI est lancée depuis n'importe quel dossier, et les
+    // profils contiennent des sessions connectées qui n'ont rien à faire dans un projet.
+    this.store = new ProfileStore(resolve(opts.root ?? process.env.FARM_DIR ?? join(homedir(), ".agent-browser-farm", "profiles")));
     this.runtimes = { docker: new DockerRuntime(this.store), local: new LocalRuntime(this.store) };
     this.defaultRuntime = opts.runtime ?? defaultRuntimeKind();
   }
@@ -235,6 +238,7 @@ export class Farm {
   }
 }
 
-export { Lease, LeaseBusyError, type LeaseRecord } from "./lease.ts";
+export { Lease, LeaseBusyError, type LeaseRecord, touchLease } from "./lease.ts";
+export { openSession, type AgentSession } from "./session.ts";
 export { type ProfileConfig, type ProfileState, type CreateOptions } from "./store.ts";
 export { type Check, type Level } from "./doctor.ts";

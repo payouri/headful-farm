@@ -71,6 +71,7 @@ fi
 
 # --- Chrome -------------------------------------------------------------------
 # Jamais --enable-automation (il met navigator.webdriver à true).
+# shellcheck disable=SC2054  # virgules voulues : --window-position=0,0, --window-size=W,H
 FLAGS=(
   --user-data-dir="$PROFILE_DIR"
   --remote-debugging-port="$DEBUG_PORT"

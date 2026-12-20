@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Types, tests unitaires, shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: shellcheck
+        run: shellcheck docker/entrypoint.sh test/e2e.sh bin/farm
+
+  e2e-local:
+    name: Parcours agent (runtime local, Xvfb)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Xvfb
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+      # Ubuntu 24.04 bloque les espaces de noms utilisateur non privilégiés : la sandbox de Chrome en a besoin.
+      - name: Autoriser la sandbox de Chrome
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: e2e
+        env:
+          FARM_RUNTIME: local
+          FARM_DIR: ${{ runner.temp }}/profiles
+        run: |
+          export FARM_CHROME_BIN="$(command -v google-chrome)"
+          "$FARM_CHROME_BIN" --version
+          npm run e2e
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: find "${{ runner.temp }}/profiles" -name chrome.log -exec tail -50 {} \; || true
+
+  e2e-docker:
+    name: Image Docker + parcours agent dans un conteneur
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: docker/setup-buildx-action@v3
+      - name: Construire l'image
+        uses: docker/build-push-action@v6
+        with:
+          context: docker
+          load: true
+          tags: agent-browser-farm/chrome:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Servir les pages de test au conteneur
+        run: |
+          python3 -m http.server 8000 --bind 0.0.0.0 >/dev/null 2>&1 &
+          sleep 1 && curl -fsS http://127.0.0.1:8000/test/fixtures/login.html >/dev/null
+      - name: e2e
+        env:
+          FARM_RUNTIME: docker
+          FARM_DIR: ${{ runner.temp }}/profiles
+          FARM_DOCKER_ARGS: --add-host=host.docker.internal:host-gateway
+          FIXTURES_URL: http://host.docker.internal:8000/test/fixtures
+        run: npm run e2e
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker ps -a && docker logs abf-e2e 2>&1 | tail -80 || true

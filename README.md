@@ -1,5 +1,7 @@
 # agent-browser-farm
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 Des profils Chrome **headful** isolés, un conteneur Docker par profil, pilotés en CDP par un agent.
 Chrome tourne sur un écran virtuel (Xvfb) : il ne touche ni à ton bureau, ni à ta souris, ni à ton focus.
 
@@ -14,21 +16,48 @@ Trois objectifs :
 ## Démarrage
 
 ```bash
-npm install
-npm run farm -- build                      # image Docker (Chrome for Testing figé)
-npm run farm -- create p1 --tz Europe/Paris --lang fr-FR --proxy http://ip:port --note "compte A"
-npm run farm -- start p1                   # affiche http://127.0.0.1:9300
-npm run farm -- doctor p1                  # l'empreinte colle-t-elle aux réglages ?
-npm run farm -- ls
-npm run farm -- stop p1
+npm install && npm link                    # `farm` disponible partout (sinon ./bin/farm)
+farm build                                 # image Docker (Chrome for Testing figé)
+farm create p1 --tz Europe/Paris --lang fr-FR --proxy http://ip:port --note "compte A"
+farm doctor p1                             # l'empreinte colle-t-elle aux réglages ?
+farm ls
 ```
 
+Les profils vivent dans `~/.agent-browser-farm/profiles` (`FARM_DIR` pour changer).
 Sans Docker (Linux avec Xvfb et Chrome installés) : `FARM_RUNTIME=local`, et
 `FARM_CHROME_BIN` si Chrome n'est pas trouvé tout seul.
 
+## Utilisation par un agent (Claude Code…)
+
+L'agent pilote le navigateur par la CLI, documentée par le skill
+[`.claude/skills/browser-farm`](.claude/skills/browser-farm/SKILL.md) (à copier dans
+`~/.claude/skills/` pour l'utiliser depuis d'autres projets). Pas de serveur MCP :
+voir [ADR 0026](docs/adr/0026-cli-et-skill-plutot-que-mcp.md).
+
+```console
+$ export FARM_HOLDER=tache-42
+$ farm open p1 https://exemple.fr/login        # lance le profil si besoin, prend le bail
+→ https://exemple.fr/login « Connexion »
+# Connexion
+- heading "Connexion" [level=1]
+- textbox "E-mail" [ref=e3] [required]
+- textbox "Mot de passe" [ref=e15] [required]
+- button "Se connecter" [ref=e24]
+$ farm fill p1 e3 "moi@exemple.fr"
+- textbox "E-mail" [ref=e3] [required]
++ textbox "E-mail" [ref=e3] [required] value="moi@exemple.fr"
+$ farm click p1 e24                            # défile à la molette, trajectoire humaine, clic
+→ https://exemple.fr/accueil « Bienvenue »
+…
+$ farm release p1
+```
+
+Chaque action n'affiche que la nouvelle page ou ce qui a changé, plafonné ; le contenu complet
+part dans un fichier du profil dont le chemin est affiché.
+
 ## Gestion des profils
 
-Côté code, tout passe par `Farm` ; la CLI n'en est qu'une façade.
+Côté code (orchestrateur, scripts), tout passe par `Farm` ; la CLI n'en est qu'une façade.
 
 ```ts
 import { Farm, Browser } from "./src/index.ts";
@@ -59,7 +88,7 @@ lease.release();                               // le profil reste lancé pour la
 Chaque profil est un dossier : `profile.json` (réglages, modifiables à la main), `state.json`
 (état), `lease.json` (bail en cours) et `user-data/` (le profil Chrome).
 
-## Ce que l'agent peut appeler
+## API TypeScript (Page)
 
 ```ts
 const page = await browser.page();
@@ -133,13 +162,18 @@ Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`]
 ```
 docker/Dockerfile        image : Debian slim + Xvfb + Chrome for Testing + noVNC
 docker/entrypoint.sh     démarrage, hygiène du profil, arrêt propre (marche aussi hors Docker)
-src/cli.ts               CLI `farm` (façade de src/farm)
+bin/farm                 lanceur de la CLI
+src/cli.ts               CLI `farm` : profils (façade de src/farm)
+src/cli-browser.ts       CLI `farm` : commandes navigateur pour les agents
 src/farm/                profils : stockage, runtimes Docker et local, baux, doctor, sauvegardes
 src/browser.ts           connexion à un Chrome lancé
 src/cdp/connection.ts    client CDP sans dépendance (WebSocket natif)
 src/cdp/page.ts          actions humaines + lecture économe
 src/cdp/snapshot.ts      rendu compact de l'arbre d'accessibilité, diff
 src/human/               souris, clavier, aléa
+src/farm/session.ts      état entre deux commandes CLI (onglet, curseur, instantanés)
+.claude/skills/browser-farm/SKILL.md   mode d'emploi pour l'agent
+test/unit, test/e2e.sh   tests unitaires et parcours agent complet (lancés par la CI)
 examples/demo.ts
 ```
 

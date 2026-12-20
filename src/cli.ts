@@ -1,4 +1,4 @@
-#!/usr/bin/env -S npx tsx
+// Point d'entrée : bin/farm (ou npm run farm --).
 /**
  * farm : gère des profils Chrome isolés (un conteneur Docker par profil, ou en local).
  *
@@ -23,11 +23,27 @@
  *   farm backup <nom> [--out backups] [--stop]
  *   farm restore <archive.tar.gz> [--name <nouveau>]
  *
+ * Navigation (pour les agents ; lance le profil si besoin et prend le bail)
+ *   farm open <nom> <url>               ouvre l'URL, affiche les éléments interactifs
+ *   farm snap <nom> [--full]            éléments interactifs (ou toute la page), refs eNNN
+ *   farm diff <nom> [--full]            ce qui a changé depuis le dernier snap
+ *   farm click <nom> <ref> [--double]   clic humain, puis ce qui a changé
+ *   farm fill <nom> <ref> <texte> [--append]
+ *   farm type <nom> <texte>             tape dans l'élément qui a le focus
+ *   farm press <nom> <touche>           Enter, Tab, Escape, Ctrl+a…
+ *   farm scroll <nom> <pixels|ref>      molette (négatif = vers le haut) ou jusqu'à l'élément
+ *   farm hover <nom> <ref> | back <nom> | url <nom> | tabs <nom> | tab <nom> <n>
+ *   farm text <nom>                     texte visible de la page
+ *   farm shot <nom> [--out f.jpg]       capture JPEG réduite, affiche le chemin
+ *   farm eval <nom> <expr>              JS dans un monde isolé (invisible pour le site)
+ *   farm acquire <nom>                  prend le bail sans rien faire d'autre
+ *   Options : --as <agent> (ou FARM_HOLDER), --ttl 10m, --max <caractères>, --quiet
+ *
  * Image
  *   farm build [--chrome-version 158.0.8127.107]
  *
- * Environnement : FARM_DIR (défaut ./profiles), FARM_RUNTIME (docker | local), FARM_IMAGE,
- * FARM_CHROME_BIN (runtime local).
+ * Environnement : FARM_DIR (défaut ~/.agent-browser-farm/profiles), FARM_RUNTIME (docker | local),
+ * FARM_IMAGE, FARM_CHROME_BIN (runtime local), FARM_HOLDER, FARM_LEASE_TTL.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -36,6 +52,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { Farm, type ProfileConfig } from "./farm/index.ts";
 import { ROOT } from "./farm/runtime.ts";
+import { browserCommands } from "./cli-browser.ts";
 
 type Flags = Record<string, string | boolean | undefined>;
 
@@ -160,6 +177,7 @@ const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void
   },
 
   release([name]) {
+    // Libère le bail quel que soit son détenteur (agent planté, ou fin de travail en CLI).
     const n = need(name, "farm release <nom>");
     console.log(farm.forceRelease(n) ? `bail de ${n} libéré` : `${n} n'avait pas de bail`);
   },
@@ -191,6 +209,8 @@ const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void
   },
 };
 
+Object.assign(commands, browserCommands(farm));
+
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
@@ -212,6 +232,16 @@ const { positionals, values } = parseArgs({
     name: { type: "string" },
     idle: { type: "string" },
     "chrome-version": { type: "string" },
+    full: { type: "boolean" },
+    max: { type: "string" },
+    as: { type: "string" },
+    ttl: { type: "string" },
+    append: { type: "boolean" },
+    quiet: { type: "boolean" },
+    double: { type: "boolean" },
+    wait: { type: "string" },
+    width: { type: "string" },
+    quality: { type: "string" },
   },
 });
 
@@ -219,7 +249,7 @@ const [cmd, ...rest] = positionals;
 const run = cmd ? commands[cmd] : undefined;
 if (!run) {
   const doc = readFileSync(fileURLToPath(import.meta.url), "utf8").split("*/")[0]!;
-  console.log(doc.replace(/^#!.*\n\/\*\*?\n?/, "").replace(/^ \* ?/gm, ""));
+  console.log(doc.replace(/^[^\n]*\n\/\*\*?\n?/, "").replace(/^ \* ?/gm, ""));
   process.exit(cmd ? 1 : 0);
 }
 try {

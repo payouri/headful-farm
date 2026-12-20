@@ -19,7 +19,7 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0012 | [Langue via `LANGUAGE` et `--accept-lang`, fuseau via `TZ`](0012-langue-et-fuseau.md) | Acceptée |
 | 0013 | [WebGL par SwiftShader par défaut, GPU en option](0013-webgl-swiftshader.md) | Acceptée |
 | 0014 | [Hygiène du profil au démarrage et arrêt propre](0014-hygiene-du-profil.md) | Acceptée |
-| 0015 | [Orchestrateur `farm` en CLI sur le binaire docker, profils sur disque](0015-orchestrateur-cli.md) | Acceptée, complétée par 0019, 0020 |
+| 0015 | [Orchestrateur `farm` en CLI sur le binaire docker, profils sur disque](0015-orchestrateur-cli.md) | Acceptée, complétée par 0019, 0020, 0030 |
 | 0016 | [Un proxy par profil, sans identifiants dans Chrome](0016-proxy-par-profil.md) | Acceptée |
 | 0017 | [`--from` copie un profil modèle, jamais une identité connectée](0017-profil-modele.md) | Acceptée |
 | 0018 | [TypeScript sur Node ≥ 22.4, exécuté par tsx](0018-stack-typescript-node.md) | Acceptée |
@@ -30,3 +30,9 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0023 | [`farm doctor` compare l'empreinte annoncée aux réglages du profil](0023-doctor-empreinte.md) | Acceptée |
 | 0024 | [Sauvegarde en `.tar.gz` d'un profil arrêté, l'archive est un secret](0024-sauvegardes.md) | Acceptée |
 | 0025 | [Réglages (`profile.json`) et état (`state.json`) séparés, écritures atomiques](0025-config-et-etat-separes.md) | Acceptée |
+| 0026 | [Les agents pilotent le navigateur par la CLI et un skill, pas par un serveur MCP](0026-cli-et-skill-plutot-que-mcp.md) | Acceptée |
+| 0027 | [En CLI, bail lié au nom du détenteur et prolongé à chaque commande](0027-bail-cli-par-detenteur.md) | Acceptée |
+| 0028 | [État de session et sorties volumineuses gardés sur disque](0028-etat-de-session-sur-disque.md) | Acceptée |
+| 0029 | [Après une action : la nouvelle page ou seulement ce qui a changé](0029-sortie-apres-action.md) | Acceptée |
+| 0030 | [Profils dans `~/.agent-browser-farm/profiles` par défaut](0030-profils-hors-du-depot.md) | Acceptée |
+| 0031 | [CI GitHub Actions à chaque push sur `main` et sur les PR](0031-ci-github-actions.md) | Acceptée |

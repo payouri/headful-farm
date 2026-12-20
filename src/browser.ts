@@ -1,5 +1,5 @@
 import { Connection, browserWsUrl } from "./cdp/connection.ts";
-import { Page } from "./cdp/page.ts";
+import { Page, type PageState } from "./cdp/page.ts";
 
 interface TargetInfo {
   targetId: string;
@@ -30,6 +30,11 @@ export class Browser {
     const [first] = await this.tabs();
     if (first) return Page.attach(this.conn, first.targetId);
     return this.newPage();
+  }
+
+  /** S'attache à un onglet précis, en reprenant éventuellement un état sauvegardé. */
+  attach(targetId: string, state?: PageState): Promise<Page> {
+    return Page.attach(this.conn, targetId, state);
   }
 
   async newPage(url = "about:blank"): Promise<Page> {

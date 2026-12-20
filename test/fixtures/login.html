@@ -1,0 +1,20 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Connexion</title>
+<style>body{font-family:sans-serif;max-width:480px;margin:40px auto}.spacer{height:1400px}</style></head>
+<body>
+<h1>Connexion</h1>
+<form action="welcome.html" method="get">
+  <label>E-mail <input name="email" type="email" required></label><br>
+  <label>Mot de passe <input name="password" type="password" required></label><br>
+  <label><input type="checkbox" name="remember"> Rester connecté</label>
+  <p>Texte de présentation qui ne sert qu'à vérifier que le mode interactif l'ignore.</p>
+  <div class="spacer"></div>
+  <button type="submit">Se connecter</button>
+</form>
+<script>
+  window.__stats = { moves: 0, keys: 0, untrusted: 0 };
+  addEventListener('mousemove', e => { __stats.moves++; if (!e.isTrusted) __stats.untrusted++; });
+  addEventListener('keydown', e => { __stats.keys++; if (!e.isTrusted) __stats.untrusted++; });
+  addEventListener('input', () => document.body.dataset.stats = JSON.stringify(__stats));
+  addEventListener('mousemove', () => document.body.dataset.stats = JSON.stringify(__stats));
+</script>
+</body></html>

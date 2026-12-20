@@ -93,7 +93,7 @@ export function mousePath(from: Point, to: Point, opts: MouseOptions = {}): Time
   const dist = Math.hypot(to.x - from.x, to.y - from.y);
   const overshoot = dist > 250 && Math.random() < (opts.overshootChance ?? 0.25);
 
-  if (!overshoot) return segment(from, to, width, hz);
+  if (!overshoot) return dedupe(segment(from, to, width, hz));
 
   const ux = (to.x - from.x) / dist;
   const uy = (to.y - from.y) / dist;
@@ -105,7 +105,23 @@ export function mousePath(from: Point, to: Point, opts: MouseOptions = {}): Time
   const first = segment(from, past, width, hz);
   const correction = segment(past, to, width * 2, hz);
   if (correction[0]) correction[0].dt += uniform(60, 160); // micro-pause avant de corriger
-  return [...first, ...correction];
+  return dedupe([...first, ...correction]);
+}
+
+/** Fusionne les points identiques consécutifs (une vraie souris n'émet rien sans bouger). */
+function dedupe(points: TimedPoint[]): TimedPoint[] {
+  const out: TimedPoint[] = [];
+  let carry = 0;
+  for (const p of points) {
+    const prev = out[out.length - 1];
+    if (prev && prev.x === p.x && prev.y === p.y) {
+      carry += p.dt;
+      continue;
+    }
+    out.push({ ...p, dt: p.dt + carry });
+    carry = 0;
+  }
+  return out;
 }
 
 /** Point de clic dans une boîte : autour du centre, jamais pile au centre ni au bord. */

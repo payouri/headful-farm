@@ -116,6 +116,8 @@ export class DockerRuntime implements Runtime {
     ];
     if (opts.vnc) args.push("-p", `127.0.0.1:${vncPort(p)}:6080`);
     if (p.gpu) args.push("--device", "/dev/dri");
+    // Arguments docker supplémentaires (réseau, hôtes…), ex. en CI : --add-host=host.docker.internal:host-gateway
+    if (process.env.FARM_DOCKER_ARGS) args.push(...process.env.FARM_DOCKER_ARGS.split(/\s+/).filter(Boolean));
     args.push(this.image);
     this.docker(args);
   }

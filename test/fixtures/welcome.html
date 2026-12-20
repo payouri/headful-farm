@@ -1,0 +1,7 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Bienvenue</title></head>
+<body>
+<h1>Bienvenue</h1>
+<p id="who"></p>
+<nav><a href="login.html">Se déconnecter</a></nav>
+<script>document.getElementById('who').textContent = 'Connecté en tant que ' + new URLSearchParams(location.search).get('email');</script>
+</body></html>

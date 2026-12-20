@@ -23,6 +23,18 @@ export interface GotoOptions {
   timeoutMs?: number;
 }
 
+/** État à conserver entre deux processus (CLI) : position du curseur, derniers instantanés. */
+export interface PageState {
+  mouse?: Point;
+  lastSnapshot?: { full?: string[]; interactive?: string[] };
+}
+
+export interface ActResult<T> {
+  value: T;
+  /** true si l'action a déclenché le chargement d'un nouveau document. */
+  navigated: boolean;
+}
+
 export interface ClickResult {
   ref: string;
   point: Point;
@@ -42,17 +54,63 @@ export class Page {
     readonly targetId: string,
   ) {}
 
-  static async attach(conn: Connection, targetId: string): Promise<Page> {
+  static async attach(conn: Connection, targetId: string, state?: PageState): Promise<Page> {
     const { sessionId } = await conn.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
     const page = new Page(conn, sessionId, targetId);
     await page.send("Page.enable");
     await page.send("Page.setLifecycleEventsEnabled", { enabled: true });
     // Le monde isolé meurt avec le document : on l'oublie à chaque navigation du cadre principal.
     conn.on("Page.frameNavigated", (e) => { if (!e.frame.parentId) page.isolatedId = undefined; }, sessionId);
-    const vp = await page.viewport();
-    // Le curseur part d'un endroit plausible, pas de (0,0).
-    page.mouse = { x: Math.round(uniform(0.3, 0.7) * vp.width), y: Math.round(uniform(0.3, 0.7) * vp.height) };
+    if (state) page.importState(state);
+    if (!state?.mouse) {
+      const vp = await page.viewport();
+      // Le curseur part d'un endroit plausible, pas de (0,0).
+      page.mouse = { x: Math.round(uniform(0.3, 0.7) * vp.width), y: Math.round(uniform(0.3, 0.7) * vp.height) };
+    }
     return page;
+  }
+
+  exportState(): PageState {
+    return {
+      mouse: { ...this.mouse },
+      lastSnapshot: { full: this.lastSnapshot.get(false), interactive: this.lastSnapshot.get(true) },
+    };
+  }
+
+  importState(s: PageState): void {
+    if (s.mouse) this.mouse = { ...s.mouse };
+    if (s.lastSnapshot?.full) this.lastSnapshot.set(false, s.lastSnapshot.full);
+    if (s.lastSnapshot?.interactive) this.lastSnapshot.set(true, s.lastSnapshot.interactive);
+  }
+
+  /**
+   * Exécute une action puis attend que la page se stabilise : si un chargement
+   * a démarré (clic sur un lien, envoi de formulaire), on attend sa fin.
+   */
+  async act<T>(fn: () => Promise<T>, opts: { settleMs?: number; timeoutMs?: number } = {}): Promise<ActResult<T>> {
+    const { frameId } = await this.mainFrame();
+    let started = false;
+    let stopped = false;
+    let navigated = false;
+    const offs = [
+      this.conn.on("Page.frameStartedLoading", (e) => { if (e.frameId === frameId) { started = true; stopped = false; } }, this.sessionId),
+      this.conn.on("Page.frameStoppedLoading", (e) => { if (e.frameId === frameId) stopped = true; }, this.sessionId),
+      this.conn.on("Page.frameNavigated", (e) => { if (!e.frame.parentId && e.type !== "BackForwardCacheRestore") navigated = true; }, this.sessionId),
+    ];
+    try {
+      const value = await fn();
+      await sleep(opts.settleMs ?? 400);
+      const deadline = Date.now() + (opts.timeoutMs ?? 15_000);
+      while (started && !stopped && Date.now() < deadline) await sleep(100);
+      if (started) await sleep(250); // rendu après chargement
+      return { value, navigated };
+    } finally {
+      offs.forEach((off) => off());
+    }
+  }
+
+  async title(): Promise<string> {
+    return this.evaluateIsolated<string>("document.title");
   }
 
   send<T = any>(method: string, params: object = {}, timeoutMs?: number): Promise<T> {
