@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Démarre Xvfb, (option) VNC, le relais CDP, puis Chrome sur le profil monté.
+# Fonctionne aussi hors Docker : PROFILE_DIR=./p1 CHROME_BIN=$(which google-chrome) ./entrypoint.sh
+set -euo pipefail
+
+PROFILE_DIR="${PROFILE_DIR:-/profile}"
+CHROME_BIN="${CHROME_BIN:-/opt/chrome/chrome}"
+SCREEN_W="${SCREEN_W:-1280}"
+SCREEN_H="${SCREEN_H:-800}"
+DISPLAY_NUM="${DISPLAY_NUM:-99}"
+BROWSER_LANG="${BROWSER_LANG:-fr-FR}"
+# Langues annoncées aux sites (navigator.languages, en-tête Accept-Language).
+ACCEPT_LANG="${ACCEPT_LANG:-${BROWSER_LANG},${BROWSER_LANG%%-*},en-US,en}"
+# GPU=1 : /dev/dri monté, rendu matériel. Sinon WebGL passe par SwiftShader (logiciel, repérable).
+GPU="${GPU:-0}"
+DEBUG_PORT="${DEBUG_PORT:-9222}"        # port interne de Chrome (127.0.0.1 seulement)
+RELAY_PORT="${RELAY_PORT-9223}"         # port exposé par le relais socat ("" = pas de relais)
+VNC="${VNC:-0}"
+PURGE_CACHE="${PURGE_CACHE:-1}"
+PROXY="${PROXY:-}"                      # ex. http://host:3128 ou socks5://host:1080 (sans identifiants)
+EXTRA_CHROME_FLAGS="${EXTRA_CHROME_FLAGS:-}"
+CHROME_NO_SANDBOX="${CHROME_NO_SANDBOX:-0}"
+
+export DISPLAY=":${DISPLAY_NUM}"
+# Sous Linux, --lang est ignoré : la langue de l'interface vient de LANGUAGE.
+export LANGUAGE="${LANGUAGE:-${BROWSER_LANG/-/_}}"
+mkdir -p "$PROFILE_DIR" "${HOME:-/tmp/home}"
+
+log() { echo "[entrypoint] $*"; }
+
+# --- Hygiène du profil -------------------------------------------------------
+# Verrous laissés par un arrêt brutal : sinon Chrome croit le profil déjà ouvert.
+rm -f "$PROFILE_DIR"/SingletonLock "$PROFILE_DIR"/SingletonSocket "$PROFILE_DIR"/SingletonCookie
+
+# Marque la dernière session comme propre : pas de bulle « restaurer ».
+PREFS="$PROFILE_DIR/Default/Preferences"
+if [[ -f "$PREFS" ]]; then
+  sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/; s/"exited_cleanly":false/"exited_cleanly":true/' "$PREFS"
+fi
+
+# Caches jetables. On garde Cookies, Local Storage, IndexedDB (les sessions connectées).
+if [[ "$PURGE_CACHE" == "1" ]]; then
+  rm -rf "$PROFILE_DIR/Default/Cache" "$PROFILE_DIR/Default/Code Cache" \
+         "$PROFILE_DIR/Default/GPUCache" "$PROFILE_DIR/ShaderCache" \
+         "$PROFILE_DIR/GrShaderCache" "$PROFILE_DIR/GraphiteDawnCache"
+fi
+
+# --- Écran virtuel ------------------------------------------------------------
+rm -f "/tmp/.X${DISPLAY_NUM}-lock" "/tmp/.X11-unix/X${DISPLAY_NUM}"
+Xvfb "$DISPLAY" -screen 0 "${SCREEN_W}x${SCREEN_H}x24" -nolisten tcp -dpi 96 &
+XVFB_PID=$!
+for _ in $(seq 1 50); do [[ -S "/tmp/.X11-unix/X${DISPLAY_NUM}" ]] && break; sleep 0.1; done
+[[ -S "/tmp/.X11-unix/X${DISPLAY_NUM}" ]] || { log "Xvfb n'a pas démarré"; exit 1; }
+
+PIDS=()
+if [[ "$VNC" == "1" ]]; then
+  x11vnc -display "$DISPLAY" -forever -shared -nopw -localhost -rfbport 5900 -quiet &
+  PIDS+=($!)
+  websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
+  PIDS+=($!)
+  log "noVNC sur le port 6080 (vnc.html)"
+fi
+
+# Chrome headful ignore --remote-debugging-address : il n'écoute que sur 127.0.0.1.
+# socat relaie vers l'extérieur du conteneur ; Docker ne publie ce port que sur 127.0.0.1 de l'hôte.
+if [[ -n "$RELAY_PORT" ]]; then
+  socat "TCP-LISTEN:${RELAY_PORT},fork,reuseaddr" "TCP:127.0.0.1:${DEBUG_PORT}" &
+  PIDS+=($!)
+fi
+
+# --- Chrome -------------------------------------------------------------------
+# Jamais --enable-automation (il met navigator.webdriver à true).
+FLAGS=(
+  --user-data-dir="$PROFILE_DIR"
+  --remote-debugging-port="$DEBUG_PORT"
+  --no-first-run
+  --no-default-browser-check
+  --hide-crash-restore-bubble
+  --password-store=basic
+  --lang="$BROWSER_LANG"
+  --accept-lang="$ACCEPT_LANG"
+  --window-position=0,0
+  --window-size="${SCREEN_W},${SCREEN_H}"
+  # Pas de gestionnaire de fenêtres : on évite que Chrome se croie caché et ralentisse.
+  --disable-backgrounding-occluded-windows
+  --disable-renderer-backgrounding
+  --disable-background-timer-throttling
+)
+if [[ "$GPU" == "1" ]]; then
+  FLAGS+=(--use-gl=angle --use-angle=gl --ignore-gpu-blocklist)
+else
+  # Sans ça, pas de WebGL du tout sous Xvfb, ce qui est encore plus suspect que SwiftShader.
+  FLAGS+=(--enable-unsafe-swiftshader)
+fi
+[[ -n "$PROXY" ]] && FLAGS+=(--proxy-server="$PROXY")
+[[ "$CHROME_NO_SANDBOX" == "1" ]] && FLAGS+=(--no-sandbox)
+# shellcheck disable=SC2206
+[[ -n "$EXTRA_CHROME_FLAGS" ]] && FLAGS+=($EXTRA_CHROME_FLAGS)
+
+"$CHROME_BIN" "${FLAGS[@]}" about:blank &
+CHROME_PID=$!
+log "Chrome PID $CHROME_PID, profil $PROFILE_DIR, écran ${SCREEN_W}x${SCREEN_H}"
+
+shutdown() {
+  log "arrêt propre de Chrome"
+  kill -TERM "$CHROME_PID" 2>/dev/null || true
+  # Chrome écrit cookies et préférences à la fermeture : on lui laisse le temps.
+  for _ in $(seq 1 150); do kill -0 "$CHROME_PID" 2>/dev/null || break; sleep 0.1; done
+  kill -KILL "$CHROME_PID" 2>/dev/null || true
+  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  kill "$XVFB_PID" 2>/dev/null || true
+  exit 0
+}
+trap shutdown TERM INT
+
+# Si Chrome meurt tout seul, le conteneur s'arrête (l'orchestrateur décide de relancer).
+wait "$CHROME_PID" || true
+log "Chrome s'est arrêté"
+for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+kill "$XVFB_PID" 2>/dev/null || true

@@ -1,1 +1,116 @@
 # agent-browser-farm
+
+Des profils Chrome **headful** isolés, un conteneur Docker par profil, pilotés en CDP par un agent.
+Chrome tourne sur un écran virtuel (Xvfb) : il ne touche ni à ton bureau, ni à ta souris, ni à ton focus.
+
+Trois objectifs :
+
+- **Discret** : pas de `--enable-automation`, pas de `Runtime.enable`, aucun script injecté dans la page,
+  souris et clavier qui se comportent comme un humain.
+- **Durable** : version de Chrome figée, profils persistants sur disque, arrêt propre, verrous et caches nettoyés.
+- **Économe en tokens** : l'agent lit un arbre d'accessibilité compact avec des refs, ou seulement les
+  différences depuis l'étape précédente. Les captures d'écran sont réservées aux cas bloquants.
+
+## Démarrage
+
+```bash
+npm install
+npm run farm -- build                      # image Docker (Chrome for Testing figé)
+npm run farm -- create p1 --tz Europe/Paris --lang fr-FR --proxy http://ip:port
+npm run farm -- start p1                   # affiche http://127.0.0.1:9300
+npm run farm -- start p1 --vnc             # + noVNC pour reprendre la main (captcha, connexion)
+npm run farm -- ls
+npm run farm -- stop p1
+```
+
+Puis côté agent :
+
+```ts
+import { Browser } from "./src/index.ts";
+
+const browser = await Browser.connect("http://127.0.0.1:9300");
+const page = await browser.page();
+await page.goto("https://exemple.fr");
+
+console.log(await page.snapshot({ interactiveOnly: true }));
+// # Connexion
+// - heading "Connexion" [level=1]
+// - textbox "E-mail" [ref=e17]
+// - button "Se connecter" [ref=e20]
+
+await page.fill("e17", "moi@exemple.fr");   // clic + Ctrl+A + frappe humaine
+await page.click("e20");                     // trajectoire de souris, puis clic
+console.log(await page.diff());              // seulement ce qui a changé
+browser.close();                              // Chrome et le profil restent ouverts
+```
+
+## Ce que l'agent peut appeler
+
+| Méthode | Rôle | Coût en tokens |
+|---|---|---|
+| `snapshot({ interactiveOnly })` | arbre d'accessibilité compact, refs `eNNN` | faible |
+| `diff()` | lignes ajoutées ou retirées depuis le dernier instantané | très faible |
+| `text(maxChars)` | `innerText` de la page, tronqué | faible |
+| `screenshot({ maxWidth, quality })` | JPEG réduit en base64 | élevé, en dernier recours |
+| `click(ref)`, `hover(ref)` | souris humaine, vérifie que rien ne recouvre l'élément | – |
+| `fill(ref, texte)`, `type(texte)`, `press(touche)` | vrais événements clavier | – |
+| `scroll(deltaY)` | molette, par crans | – |
+| `evaluateIsolated(expr)` | JS dans un monde isolé, invisible pour le site | – |
+
+Les refs viennent du `backendNodeId` de Chrome : elles restent stables tant que l'élément existe,
+d'où la possibilité de n'envoyer que les différences.
+
+## Choix techniques
+
+**Isolation.** Un conteneur par profil, chacun avec son Xvfb, son `--user-data-dir` monté depuis
+`profiles/<nom>/user-data`, ses limites mémoire et CPU. Chrome headful ignore `--remote-debugging-address`,
+donc un relais `socat` expose le port CDP, que Docker ne publie que sur `127.0.0.1` de l'hôte.
+**Quiconque accède à ce port contrôle tout le navigateur** : ne l'expose jamais ailleurs.
+
+**Sandbox.** Le binaire `chrome_sandbox` est en setuid root dans l'image : pas besoin de `--no-sandbox`,
+qui affiche un bandeau et retire une protection. `CHROME_NO_SANDBOX=1` reste disponible en secours.
+
+**Discrétion.** Vérifié sur Chrome 158 sous Xvfb : `navigator.webdriver` vaut `false`, les événements
+souris et clavier sont `isTrusted`, `navigator.languages` et le fuseau suivent le profil.
+Le client CDP n'active jamais le domaine `Runtime` et n'évalue du JS que dans un monde isolé.
+
+**Souris.** Courbes de Bézier, durée selon la loi de Fitts, profil de vitesse « minimum jerk »,
+léger tremblement, dépassement de la cible suivi d'une correction de temps en temps, point de clic
+aléatoire dans l'élément. Pas d'émulation tactile : sur un poste de bureau, c'est plus suspect qu'utile.
+
+**Durabilité.** Au démarrage, le conteneur supprime les verrous `Singleton*`, marque la session
+précédente comme fermée proprement et vide les caches jetables (`PURGE_CACHE=0` pour garder).
+Cookies, Local Storage et IndexedDB sont conservés. À l'arrêt, Chrome a 20 s pour tout écrire.
+La version de Chrome est figée (`farm build --chrome-version …`) : un profil migré vers une version
+plus récente ne peut pas revenir en arrière.
+
+## Limites connues
+
+- **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. C'est repérable,
+  mais moins qu'une absence totale de WebGL. Avec un GPU sur l'hôte : `farm create p1 --gpu`
+  (monte `/dev/dri`, non testé).
+- **Proxy avec identifiants** : `--proxy-server` ne les accepte pas. Passe par un proxy local
+  qui les ajoute (gost, 3proxy…).
+- **Éléments cliquables sans rôle** (un `div` avec `onclick`) : invisibles dans l'arbre
+  d'accessibilité. Utiliser `text()` ou `evaluateIsolated()` pour les trouver.
+- **`--from`** copie un profil modèle (réglages, extensions). Ne copie pas un profil connecté
+  vers une autre identité : deux profils avec les mêmes cookies sur deux IP, c'est le meilleur moyen
+  de se faire repérer.
+- Une IP, un fuseau et une langue par profil, toujours les mêmes : la cohérence dans le temps
+  compte plus que n'importe quel réglage.
+
+## Structure
+
+```
+docker/Dockerfile        image : Debian slim + Xvfb + Chrome for Testing + noVNC
+docker/entrypoint.sh     démarrage, hygiène du profil, arrêt propre (marche aussi hors Docker)
+src/cli.ts               orchestrateur `farm`
+src/browser.ts           connexion à un Chrome lancé
+src/cdp/connection.ts    client CDP sans dépendance (WebSocket natif)
+src/cdp/page.ts          actions humaines + lecture économe
+src/cdp/snapshot.ts      rendu compact de l'arbre d'accessibilité, diff
+src/human/               souris, clavier, aléa
+examples/demo.ts
+```
+
+Prérequis : Node ≥ 22.4, Docker.
