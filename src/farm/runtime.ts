@@ -121,6 +121,10 @@ export class DockerRuntime implements Runtime {
     ];
     if (opts.vnc) args.push("-p", `127.0.0.1:${vncPort(p)}:6080`);
     if (p.gpu) args.push("--device", "/dev/dri");
+    // Profil seccomp qui autorise les espaces de noms utilisateur : la sandbox de Chrome en a besoin.
+    // FARM_SECCOMP=default pour garder celui de Docker, ou un chemin vers un autre profil.
+    const seccomp = process.env.FARM_SECCOMP ?? join(ROOT, "docker", "seccomp-chrome.json");
+    if (seccomp !== "default") args.push("--security-opt", `seccomp=${seccomp}`);
     // Arguments docker supplémentaires (réseau, hôtes…), ex. en CI : --add-host=host.docker.internal:host-gateway
     if (process.env.FARM_DOCKER_ARGS) args.push(...process.env.FARM_DOCKER_ARGS.split(/\s+/).filter(Boolean));
     args.push(this.image);

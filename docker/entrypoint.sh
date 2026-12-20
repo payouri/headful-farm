@@ -19,7 +19,9 @@ VNC="${VNC:-0}"
 PURGE_CACHE="${PURGE_CACHE:-1}"
 PROXY="${PROXY:-}"                      # ex. http://host:3128 ou socks5://host:1080 (sans identifiants)
 EXTRA_CHROME_FLAGS="${EXTRA_CHROME_FLAGS:-}"
-CHROME_NO_SANDBOX="${CHROME_NO_SANDBOX:-0}"
+# Sandbox de Chrome : auto (active si les espaces de noms utilisateur sont disponibles), on, off.
+CHROME_SANDBOX="${CHROME_SANDBOX:-auto}"
+[[ "${CHROME_NO_SANDBOX:-0}" == "1" ]] && CHROME_SANDBOX=off
 
 export DISPLAY=":${DISPLAY_NUM}"
 # Sous Linux, --lang est ignoré : la langue de l'interface vient de LANGUAGE.
@@ -95,7 +97,21 @@ else
   FLAGS+=(--enable-unsafe-swiftshader)
 fi
 [[ -n "$PROXY" ]] && FLAGS+=(--proxy-server="$PROXY")
-[[ "$CHROME_NO_SANDBOX" == "1" ]] && FLAGS+=(--no-sandbox)
+if [[ "$CHROME_SANDBOX" == "auto" ]]; then
+  if [[ "$(id -u)" == "0" ]]; then
+    CHROME_SANDBOX=off   # Chrome refuse de tourner en root avec sa sandbox
+  elif unshare --user --map-root-user --pid --net --fork true 2>/dev/null; then
+    CHROME_SANDBOX=on
+  else
+    CHROME_SANDBOX=off
+  fi
+fi
+if [[ "$CHROME_SANDBOX" == "off" ]]; then
+  FLAGS+=(--no-sandbox)
+  log "sandbox de Chrome : désactivée (bandeau visible ; voir docs/adr/0032)"
+else
+  log "sandbox de Chrome : active"
+fi
 # shellcheck disable=SC2206
 [[ -n "$EXTRA_CHROME_FLAGS" ]] && FLAGS+=($EXTRA_CHROME_FLAGS)
 

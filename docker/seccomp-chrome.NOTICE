@@ -1,0 +1,7 @@
+seccomp-chrome.json est dérivé du profil seccomp par défaut de Docker
+(github.com/moby/profiles, vendor/github.com/moby/profiles/seccomp/default.json,
+moby@a59bf47e8f118800c6bb0b71b5e7872f64f5da6b), sous licence Apache 2.0.
+
+Seule modification : une règle ajoutée en fin de liste qui autorise clone, unshare
+et setns sans CAP_SYS_ADMIN, pour que Chrome puisse créer sa sandbox par espaces
+de noms utilisateur dans le conteneur. Voir docs/adr/0032.

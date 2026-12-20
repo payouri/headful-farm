@@ -29,14 +29,13 @@ RUN curl -fsSL -o /tmp/chrome.zip \
     && unzip -q /tmp/chrome.zip -d /opt \
     && mv /opt/chrome-linux64 /opt/chrome \
     && rm /tmp/chrome.zip \
-    # Sandbox setuid : évite --no-sandbox (bandeau visible + sécurité en moins).
-    # Chrome cherche « chrome-sandbox » à côté du binaire ; CHROME_DEVEL_SANDBOX pointe sur l'autre nom.
-    && cp /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox \
-    && chown root:root /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox \
-    && chmod 4755 /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox
+    # Pas de sandbox setuid : sans CAP_SYS_ADMIN elle échoue dans Docker et fait planter Chrome.
+    # Chrome utilise sa sandbox par espaces de noms utilisateur (profil seccomp-chrome.json).
+    && rm -f /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox \
+    # Xvfb ne crée pas ce dossier s'il ne tourne pas en root.
+    && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 
 ENV CHROME_BIN=/opt/chrome/chrome \
-    CHROME_DEVEL_SANDBOX=/opt/chrome/chrome_sandbox \
     HOME=/tmp/home
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh

@@ -123,8 +123,10 @@ d'où la possibilité de n'envoyer que les différences.
 donc un relais `socat` expose le port CDP, que Docker ne publie que sur `127.0.0.1` de l'hôte.
 **Quiconque accède à ce port contrôle tout le navigateur** : ne l'expose jamais ailleurs.
 
-**Sandbox.** Le binaire `chrome_sandbox` est en setuid root dans l'image : pas besoin de `--no-sandbox`,
-qui affiche un bandeau et retire une protection. `CHROME_NO_SANDBOX=1` reste disponible en secours.
+**Sandbox.** Chrome garde sa sandbox par espaces de noms utilisateur : les conteneurs sont lancés
+avec un profil seccomp dérivé de celui de Docker (`docker/seccomp-chrome.json`). Si l'hôte bloque
+ces espaces de noms (Ubuntu 24.04 : `sysctl kernel.apparmor_restrict_unprivileged_userns=0`),
+le script repasse en `--no-sandbox` et le dit dans `farm logs`. Voir [ADR 0032](docs/adr/0032-sandbox-espaces-de-noms.md).
 
 **Discrétion.** Vérifié sur Chrome 158 sous Xvfb : `navigator.webdriver` vaut `false`, les événements
 souris et clavier sont `isTrusted`, `navigator.languages` et le fuseau suivent le profil.
@@ -144,6 +146,8 @@ Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`]
 
 ## Limites connues
 
+- **Bandeau Chrome for Testing** : CfT affiche « réservé aux tests automatisés » sous la barre
+  d'adresse, ce qui réduit le viewport d'environ 57 px (repérable). Remplacement à décider (ADR 0004).
 - **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. C'est repérable,
   mais moins qu'une absence totale de WebGL. Avec un GPU sur l'hôte : `farm create p1 --gpu`
   (monte `/dev/dri`, non testé).

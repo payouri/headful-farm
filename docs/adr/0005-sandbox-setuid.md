@@ -1,6 +1,6 @@
 # 0005. Garder la sandbox de Chrome (setuid) plutôt que `--no-sandbox`
 
-- Statut : Acceptée
+- Statut : Remplacée par 0032
 - Date : 2026-12-20
 
 ## Contexte

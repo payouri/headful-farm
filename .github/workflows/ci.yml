@@ -51,6 +51,7 @@ jobs:
         env:
           FARM_RUNTIME: local
           FARM_DIR: ${{ runner.temp }}/profiles
+          E2E_EXPECT_SANDBOX: "1"
         run: |
           export FARM_CHROME_BIN="$(command -v google-chrome)"
           "$FARM_CHROME_BIN" --version
@@ -80,6 +81,9 @@ jobs:
           tags: agent-browser-farm/chrome:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Même restriction AppArmor côté hôte : sans ça, Chrome tourne sans sandbox dans le conteneur.
+      - name: Autoriser la sandbox de Chrome
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Servir les pages de test au conteneur
         run: |
           python3 -m http.server 8000 --bind 0.0.0.0 >/dev/null 2>&1 &
@@ -90,6 +94,7 @@ jobs:
           FARM_DIR: ${{ runner.temp }}/profiles
           FARM_DOCKER_ARGS: --add-host=host.docker.internal:host-gateway
           FIXTURES_URL: http://host.docker.internal:8000/test/fixtures
+          E2E_EXPECT_SANDBOX: "1"
         run: npm run e2e
       - name: Journaux en cas d'échec
         if: failure()

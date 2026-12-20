@@ -57,6 +57,10 @@ expect "$doc" '✓ langue' "doctor : langue"
 expect "$doc" '✓ fuseau' "doctor : fuseau"
 expect "$doc" '✓ navigator.webdriver' "doctor : webdriver"
 
+if [[ "${E2E_EXPECT_SANDBOX:-0}" == "1" ]]; then
+  expect "$($FARM logs "$P")" 'sandbox de Chrome : active' "sandbox de Chrome active"
+fi
+
 $FARM release "$P" >/dev/null
 $FARM stop "$P"
 echo "OK : parcours e2e réussi"

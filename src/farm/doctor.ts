@@ -73,7 +73,7 @@ export async function probeProfile(endpoint: string, p: ProfileConfig): Promise<
 
   // Barre d'onglets + barre d'adresse ≈ 80-110 px. Au-delà, un bandeau est probablement affiché.
   const chromeUi = r.outer[1] - r.inner[1];
-  add("interface", chromeUi > 140 ? "warn" : "ok", `${chromeUi} px de barres${chromeUi > 140 ? " : bandeau probable (--no-sandbox, traduction…)" : ""}`);
+  add("interface", chromeUi > 140 ? "warn" : "ok", `${chromeUi} px de barres${chromeUi > 140 ? " : bandeau probable (Chrome for Testing, --no-sandbox, traduction…)" : ""}`);
 
   if (!r.webgl) add("webgl", "fail", "absent");
   else if (/swiftshader|llvmpipe|software/i.test(r.webgl)) add("webgl", "warn", `rendu logiciel : ${r.webgl}`);

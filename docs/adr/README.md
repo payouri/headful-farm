@@ -8,8 +8,8 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0001 | [Consigner les décisions dans des ADR](0001-consigner-les-decisions.md) | Acceptée |
 | 0002 | [Un conteneur Docker par profil](0002-un-conteneur-par-profil.md) | Acceptée |
 | 0003 | [Chrome headful sur écran virtuel Xvfb](0003-headful-sur-xvfb.md) | Acceptée |
-| 0004 | [Chrome for Testing à version figée](0004-chrome-for-testing-version-figee.md) | Acceptée |
-| 0005 | [Garder la sandbox de Chrome (setuid) plutôt que `--no-sandbox`](0005-sandbox-setuid.md) | Acceptée |
+| 0004 | [Chrome for Testing à version figée](0004-chrome-for-testing-version-figee.md) | Acceptée, à revoir (bandeau) |
+| 0005 | [Garder la sandbox de Chrome (setuid) plutôt que `--no-sandbox`](0005-sandbox-setuid.md) | Remplacée par 0032 |
 | 0006 | [Relais CDP via socat, publié sur 127.0.0.1 uniquement](0006-relais-cdp-boucle-locale.md) | Acceptée |
 | 0007 | [Client CDP maison sans dépendance plutôt que Playwright ou Puppeteer](0007-client-cdp-maison.md) | Acceptée |
 | 0008 | [Jamais `Runtime.enable`, JavaScript seulement dans un monde isolé](0008-pas-de-runtime-enable.md) | Acceptée |
@@ -36,3 +36,4 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0029 | [Après une action : la nouvelle page ou seulement ce qui a changé](0029-sortie-apres-action.md) | Acceptée |
 | 0030 | [Profils dans `~/.agent-browser-farm/profiles` par défaut](0030-profils-hors-du-depot.md) | Acceptée |
 | 0031 | [CI GitHub Actions à chaque push sur `main` et sur les PR](0031-ci-github-actions.md) | Acceptée |
+| 0032 | [Sandbox de Chrome par espaces de noms utilisateur, avec un profil seccomp dédié](0032-sandbox-espaces-de-noms.md) | Acceptée |
