@@ -19,5 +19,7 @@ Aucune falsification de l'empreinte graphique. Pour un rendu crédible : `--gpu`
 
 ## Conséquences
 
-- Le moteur à garder par défaut se décidera avec le résultat de `gpu-check.sh` sur la machine de test ; aucune machine de CI n'a de GPU.
+- Validé le 2026-12-20 sur la machine de test (AMD Radeon 680M, pilote amdgpu, Podman sans root) : `vulkan` donne un rendu matériel, WebGL « ANGLE (AMD, Vulkan 1.4.305 (AMD Radeon 680M (RADV REMBRANDT)…), radv) » et WebGPU « amd rdna-2 », cohérents entre eux. `gl-egl` et `gl` retombent sur llvmpipe (logiciel) sous Xvfb. `vulkan` reste donc le défaut ; les deux autres ne servent qu'au diagnostic.
+- Point à surveiller avec `farm rank` : un vrai Chrome de bureau sous Linux passe plus souvent par OpenGL que par Vulkan, donc « Vulkan » dans le nom du moteur peut être moins courant. Obtenir OpenGL matériel demanderait un vrai serveur d'affichage sur le GPU (compositeur Wayland sans écran) à la place de Xvfb.
+- Aucune machine de CI n'a de GPU : la vérification se refait avec `test/gpu-check.sh` après chaque changement d'image ou de pilote.
 - Les GPU NVIDIA à pilote propriétaire ne sont pas couverts (pilotes Mesa seulement).

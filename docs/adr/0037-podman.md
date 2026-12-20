@@ -19,4 +19,5 @@ La farm détecte le moteur (`docker` sinon `podman`, ou `FARM_DOCKER_BIN`). Avec
 ## Conséquences
 
 - Les limites `--memory` et `--cpus` demandent que systemd délègue ces contrôleurs à l'utilisateur, ce qui est le cas par défaut sur Arch récent.
-- Le chemin Podman n'est pas couvert par la CI (runners Docker) : `gpu-check.sh` sur la machine l'exercera.
+- Le chemin Podman n'est pas couvert par la CI (runners Docker). Validé le 2026-12-20 sur la machine de test (Arch, Podman sans root) : construction de l'image, démarrage, accès au GPU par `keep-groups`.
+- La farm prend Docker seulement si son démon répond : sur la machine, le client docker est installé sans le service.

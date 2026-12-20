@@ -185,9 +185,9 @@ Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`]
   réduit le viewport d'environ 57 px (repérable). D'où `chrome` par défaut ([ADR 0033](docs/adr/0033-image-multi-navigateurs.md)).
 - **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. On ne le
   falsifie pas : une incohérence se repère mieux qu'un rendu logiciel ([ADR 0036](docs/adr/0036-gpu-reel-pas-de-spoof.md)).
-  Avec un GPU Intel ou AMD sur l'hôte : `farm create p1 --gpu` (moteur `--gpu-backend vulkan`
-  par défaut, `gl-egl` ou `gl` sinon). Pas encore validé sur du matériel : lancer
-  `test/gpu-check.sh` sur la machine, qui essaie les trois moteurs et résume.
+  Avec un GPU Intel ou AMD sur l'hôte : `farm create p1 --gpu` (Chrome passe par Vulkan).
+  Validé sur un Radeon 680M avec Podman sans root : rendu matériel, WebGL et WebGPU cohérents.
+  `test/gpu-check.sh` refait l'essai sur une autre machine.
 - **Proxy avec identifiants** : `--proxy-server` ne les accepte pas. Passe par un proxy local
   qui les ajoute (gost, 3proxy…).
 - **Éléments cliquables sans rôle** (un `div` avec `onclick`) : invisibles dans l'arbre
