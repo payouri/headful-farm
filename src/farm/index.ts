@@ -59,6 +59,10 @@ export class Farm {
     return this.runtimes[this.store.state(name).runtime ?? this.defaultRuntime];
   }
 
+  runtime(kind?: "docker" | "local"): Runtime {
+    return this.runtimes[kind ?? this.defaultRuntime];
+  }
+
   get docker(): DockerRuntime {
     return this.runtimes.docker as DockerRuntime;
   }
@@ -112,10 +116,12 @@ export class Farm {
       lastUsedAt: new Date().toISOString(),
     });
     try {
-      await waitForCdp(cdpPort(p));
+      await waitForCdp(cdpPort(p), 30_000, () => runtime.isRunning(p));
     } catch (e) {
+      // Récupère le journal avant de tout arrêter : sinon la cause disparaît avec le conteneur.
+      const log = runtime.logs(p, 40).trim();
       await runtime.stop(p).catch(() => {});
-      throw e;
+      throw new Error(`${(e as Error).message}${log ? `\n--- journal de ${name} ---\n${log}` : ""}`);
     }
     return endpointOf(p);
   }

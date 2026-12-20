@@ -30,8 +30,10 @@ RUN curl -fsSL -o /tmp/chrome.zip \
     && mv /opt/chrome-linux64 /opt/chrome \
     && rm /tmp/chrome.zip \
     # Sandbox setuid : évite --no-sandbox (bandeau visible + sécurité en moins).
-    && chown root:root /opt/chrome/chrome_sandbox \
-    && chmod 4755 /opt/chrome/chrome_sandbox
+    # Chrome cherche « chrome-sandbox » à côté du binaire ; CHROME_DEVEL_SANDBOX pointe sur l'autre nom.
+    && cp /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox \
+    && chown root:root /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox \
+    && chmod 4755 /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox
 
 ENV CHROME_BIN=/opt/chrome/chrome \
     CHROME_DEVEL_SANDBOX=/opt/chrome/chrome_sandbox \

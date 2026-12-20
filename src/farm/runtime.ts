@@ -5,7 +5,7 @@
  *            Pratique pour le développement ou une machine sans Docker, mais sans isolation.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CDP_BASE, DISPLAY_BASE, type ProfileConfig, type ProfileStore, VNC_BASE } from "./store.ts";
@@ -26,6 +26,8 @@ export interface Runtime {
   start(p: ProfileConfig, opts: StartOptions): Promise<void>;
   stop(p: ProfileConfig): Promise<void>;
   isRunning(p: ProfileConfig): boolean;
+  /** Dernières lignes du journal (script de démarrage + Chrome). */
+  logs(p: ProfileConfig, tail?: number): string;
 }
 
 /** Variables passées au script de démarrage, communes aux deux runtimes. */
@@ -43,9 +45,12 @@ function profileEnv(p: ProfileConfig, opts: StartOptions): Record<string, string
   return env;
 }
 
-export async function waitForCdp(port: number, timeoutMs = 30_000): Promise<void> {
+export async function waitForCdp(port: number, timeoutMs = 30_000, isAlive?: () => boolean): Promise<void> {
   const deadline = Date.now() + timeoutMs;
+  const startedAt = Date.now();
   while (Date.now() < deadline) {
+    // Inutile d'attendre 30 s un processus déjà mort (laisse 2 s au conteneur pour apparaître).
+    if (isAlive && Date.now() - startedAt > 2000 && !isAlive()) throw new Error("Chrome s'est arrêté pendant le démarrage");
     try {
       const res = await fetch(`http://127.0.0.1:${port}/json/version`);
       if (res.ok) return;
@@ -128,7 +133,8 @@ export class DockerRuntime implements Runtime {
   }
 
   logs(p: ProfileConfig, tail = 100): string {
-    return this.docker(["logs", "--tail", String(tail), containerName(p.name)], true);
+    const r = spawnSync("docker", ["logs", "--tail", String(tail), containerName(p.name)], { encoding: "utf8" });
+    return `${r.stdout ?? ""}${r.stderr ?? ""}`; // le journal de Chrome sort sur stderr
   }
 }
 
@@ -182,6 +188,11 @@ export class LocalRuntime implements Runtime {
     closeSync(log);
     child.unref();
     this.store.setState(p.name, { pid: child.pid });
+  }
+
+  logs(p: ProfileConfig, tail = 100): string {
+    const f = join(this.store.dir(p.name), "chrome.log");
+    return existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(-tail).join("\n") : "";
   }
 
   async stop(p: ProfileConfig): Promise<void> {

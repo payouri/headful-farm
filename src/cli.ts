@@ -164,11 +164,7 @@ const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void
   logs([name]) {
     const n = need(name, "farm logs <nom>");
     const st = farm.status(n);
-    if ((st.state.runtime ?? farm.defaultRuntime) === "docker") console.log(farm.docker.logs(st.config));
-    else {
-      const log = join(farm.store.dir(n), "chrome.log");
-      console.log(existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(-100).join("\n") : "(pas de journal)");
-    }
+    console.log(farm.runtime(st.state.runtime).logs(st.config, 100) || "(pas de journal)");
   },
 
   async reap(_pos, f) {
