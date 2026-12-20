@@ -22,6 +22,12 @@ interface SessionFile {
 }
 
 export interface AgentSession {
+  profile: string;
+  /** Navigateur du profil (chrome, chromium, cft). */
+  browserKind: string;
+  browserVersion?: string;
+  /** Dossier racine des profils (où vit le journal). */
+  root: string;
   page: Page;
   browser: Browser;
   /** Dossier où écrire les sorties volumineuses. */
@@ -57,7 +63,12 @@ export async function openSession(
   // Onglet changé : les anciens instantanés ne valent plus rien pour le diff.
   if (target && target.targetId !== saved.targetId) page.importState({ mouse: saved.mouse, lastSnapshot: { full: [], interactive: [] } });
 
+  const cfg = farm.store.get(name);
   const session: AgentSession = {
+    profile: name,
+    browserKind: cfg.browser ?? "chrome",
+    browserVersion: farm.store.state(name).browserVersion,
+    root: farm.store.root,
     get page() {
       return page;
     },

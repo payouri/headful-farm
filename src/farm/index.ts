@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { backupProfile, restoreProfile } from "./backup.ts";
 import { type Check, probeProfile } from "./doctor.ts";
+import { type BrowserRank, INCIDENTS, type IncidentType, appendEvent, rankBrowsers, readEvents, removeLastIncident } from "./journal.ts";
 import { Lease, type LeaseRecord, acquireLease, forceRelease, isStale, readLease } from "./lease.ts";
 import {
   DockerRuntime, LocalRuntime, type Runtime, cdpAlive, cdpPort, defaultRuntimeKind, endpointOf, vncPort, waitForCdp,
@@ -39,7 +40,7 @@ export interface AcquireOptions {
 }
 
 /** Réglages dont le changement demande un redémarrage. */
-const RESTART_KEYS: (keyof ProfileConfig)[] = ["tz", "lang", "acceptLang", "proxy", "screen", "memory", "cpus", "gpu"];
+const RESTART_KEYS: (keyof ProfileConfig)[] = ["browser", "tz", "lang", "acceptLang", "proxy", "screen", "memory", "cpus", "gpu"];
 
 export class Farm {
   readonly store: ProfileStore;
@@ -117,6 +118,8 @@ export class Farm {
     });
     try {
       await waitForCdp(cdpPort(p), 30_000, () => runtime.isRunning(p));
+      const v = (await (await fetch(`${endpointOf(p)}/json/version`)).json()) as { Browser?: string };
+      this.store.setState(name, { browserVersion: v.Browser?.split("/")[1] });
     } catch (e) {
       // Récupère le journal avant de tout arrêter : sinon la cause disparaît avec le conteneur.
       const log = runtime.logs(p, 40).trim();
@@ -217,7 +220,42 @@ export class Farm {
       checks.push({ name: "cdp", level: "fail", detail: `pas de réponse sur ${st.endpoint}` });
       return checks;
     }
-    return [...checks, ...(await probeProfile(st.endpoint, st.config))];
+    const all = [...checks, ...(await probeProfile(st.endpoint, st.config))];
+    appendEvent(this.store.root, {
+      profile: name,
+      browser: st.config.browser ?? "chrome",
+      version: this.store.state(name).browserVersion,
+      kind: "doctor",
+      warnings: all.filter((c) => c.level === "warn").length,
+      fails: all.filter((c) => c.level === "fail").length,
+    });
+    return all;
+  }
+
+  /** Signale un incident constaté à la main (le journal sert au classement des navigateurs). */
+  reportIncident(name: string, type: IncidentType, opts: { site?: string; note?: string } = {}): void {
+    if (!(type in INCIDENTS)) throw new Error(`type inconnu : ${type} (${Object.keys(INCIDENTS).join(", ")})`);
+    const cfg = this.store.get(name);
+    appendEvent(this.store.root, {
+      profile: name,
+      browser: cfg.browser ?? "chrome",
+      version: this.store.state(name).browserVersion,
+      kind: "incident",
+      type,
+      auto: false,
+      site: opts.site,
+      note: opts.note,
+    });
+  }
+
+  undoIncident(name: string) {
+    this.store.get(name);
+    return removeLastIncident(this.store.root, name);
+  }
+
+  /** Classement des navigateurs, du plus repéré au moins repéré. */
+  rank(opts: { sinceMs?: number; site?: string } = {}): BrowserRank[] {
+    return rankBrowsers(readEvents(this.store.root, opts.sinceMs), opts.site);
   }
 
   /** Sauvegarde. Le profil doit être arrêté (bases SQLite cohérentes), sauf `stopFirst`. */
@@ -246,5 +284,6 @@ export class Farm {
 
 export { Lease, LeaseBusyError, type LeaseRecord, touchLease } from "./lease.ts";
 export { openSession, type AgentSession } from "./session.ts";
-export { type ProfileConfig, type ProfileState, type CreateOptions } from "./store.ts";
+export { type ProfileConfig, type ProfileState, type CreateOptions, type BrowserKind, BROWSERS } from "./store.ts";
 export { type Check, type Level } from "./doctor.ts";
+export { INCIDENTS, type IncidentType, type BrowserRank, type JournalEvent } from "./journal.ts";

@@ -61,10 +61,14 @@ jobs:
         run: find "${{ runner.temp }}/profiles" -name chrome.log -exec tail -50 {} \; || true
 
   e2e-docker:
-    name: Image Docker + parcours agent dans un conteneur
+    name: Docker (${{ matrix.browser }})
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, chromium, cft]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -73,14 +77,15 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: docker/setup-buildx-action@v3
-      - name: Construire l'image
+      - name: Construire l'image (${{ matrix.browser }} seul)
         uses: docker/build-push-action@v6
         with:
           context: docker
           load: true
           tags: agent-browser-farm/chrome:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: BROWSERS=${{ matrix.browser }}
+          cache-from: type=gha,scope=${{ matrix.browser }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.browser }}
       # Même restriction AppArmor côté hôte : sans ça, Chrome tourne sans sandbox dans le conteneur.
       - name: Autoriser la sandbox de Chrome
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -94,8 +99,9 @@ jobs:
           FARM_DIR: ${{ runner.temp }}/profiles
           FARM_DOCKER_ARGS: --add-host=host.docker.internal:host-gateway
           FIXTURES_URL: http://host.docker.internal:8000/test/fixtures
+          E2E_BROWSER: ${{ matrix.browser }}
           E2E_EXPECT_SANDBOX: "1"
         run: npm run e2e
       - name: Journaux en cas d'échec
         if: failure()
-        run: docker ps -a && docker logs abf-e2e 2>&1 | tail -80 || true
+        run: docker ps -a; docker logs abf-e2e 2>&1 | grep -v keysym | tail -80 || true

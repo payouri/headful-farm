@@ -1,45 +1,42 @@
 # Un conteneur = un profil Chrome headful sur un écran virtuel (Xvfb).
-# L'agent pilote Chrome en CDP ; noVNC est là pour reprendre la main à la souris.
+# L'image peut contenir plusieurs navigateurs ; chaque profil choisit le sien au démarrage (BROWSER).
 
-FROM debian:bookworm-slim
+# Debian 13 : son paquet chromium reçoit encore les mises à jour de sécurité.
+FROM debian:trixie-slim
 
-# Version figée : un profil migré par une version plus récente ne redescend pas.
-ARG CHROME_VERSION=158.0.8127.107
+# Navigateurs installés : chrome (Chrome stable), chromium (Debian), cft (Chrome for Testing).
+ARG BROWSERS="chrome chromium cft"
+# Chrome stable : vide = version courante au moment du build. Sinon une version précise,
+# si Google la garde encore dans son dépôt (seules les plus récentes y restent).
+ARG CHROME_VERSION=
+# Chrome for Testing : n'importe quelle version publiée.
+ARG CFT_VERSION=158.0.8127.107
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl unzip tini socat procps tzdata \
+      ca-certificates curl unzip tini socat procps tzdata util-linux \
       xvfb x11vnc novnc python3-websockify \
       # Polices : un poste « normal » en a beaucoup, et la liste est lisible par les sites.
       fonts-liberation fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji \
       fonts-noto-cjk fonts-freefont-ttf \
-      # Bibliothèques dont Chrome a besoin.
-      libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
-      libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxshmfence1 \
-      libgbm1 libasound2 libpango-1.0-0 libcairo2 libgtk-3-0 libx11-xcb1 libxss1 \
-      libvulkan1 \
       # Pilotes Mesa, utilisés seulement avec GPU=1 (/dev/dri monté).
       libgl1-mesa-dri libegl1 libgles2 \
-    && rm -rf /var/lib/apt/lists/*
-
-# Chrome for Testing : téléchargeable à une version précise, sans mise à jour automatique.
-RUN curl -fsSL -o /tmp/chrome.zip \
-      "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VERSION}/linux64/chrome-linux64.zip" \
-    && unzip -q /tmp/chrome.zip -d /opt \
-    && mv /opt/chrome-linux64 /opt/chrome \
-    && rm /tmp/chrome.zip \
-    # Pas de sandbox setuid : sans CAP_SYS_ADMIN elle échoue dans Docker et fait planter Chrome.
-    # Chrome utilise sa sandbox par espaces de noms utilisateur (profil seccomp-chrome.json).
-    && rm -f /opt/chrome/chrome_sandbox /opt/chrome/chrome-sandbox \
+    && rm -rf /var/lib/apt/lists/* \
     # Xvfb ne crée pas ce dossier s'il ne tourne pas en root.
     && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 
-ENV CHROME_BIN=/opt/chrome/chrome \
-    HOME=/tmp/home
+COPY install-browsers.sh /usr/local/bin/install-browsers.sh
+RUN BROWSERS="$BROWSERS" CHROME_VERSION="$CHROME_VERSION" CFT_VERSION="$CFT_VERSION" \
+    bash /usr/local/bin/install-browsers.sh
+
+ENV HOME=/tmp/home
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
+
+LABEL org.opencontainers.image.title="agent-browser-farm" \
+      agent-browser-farm.browsers="${BROWSERS}"
 
 # 9223 : relais CDP (Chrome headful n'écoute que sur 127.0.0.1 dans le conteneur).
 # 6080 : noVNC, seulement si VNC=1.

@@ -4,7 +4,11 @@
 set -euo pipefail
 
 PROFILE_DIR="${PROFILE_DIR:-/profile}"
-CHROME_BIN="${CHROME_BIN:-/opt/chrome/chrome}"
+# Navigateur : BROWSER=chrome|chromium|cft parmi ceux installés dans l'image (/opt/browsers),
+# ou CHROME_BIN pour un binaire précis (runtime local).
+BROWSER="${BROWSER:-}"
+CHROME_BIN="${CHROME_BIN:-}"
+ALLOW_DOWNGRADE="${ALLOW_DOWNGRADE:-0}"
 SCREEN_W="${SCREEN_W:-1280}"
 SCREEN_H="${SCREEN_H:-800}"
 DISPLAY_NUM="${DISPLAY_NUM:-99}"
@@ -29,6 +33,36 @@ export LANGUAGE="${LANGUAGE:-${BROWSER_LANG/-/_}}"
 mkdir -p "$PROFILE_DIR" "${HOME:-/tmp/home}"
 
 log() { echo "[entrypoint] $*"; }
+
+if [[ -z "$CHROME_BIN" ]]; then
+  if [[ -z "$BROWSER" ]]; then
+    for b in chrome chromium cft; do [[ -x "/opt/browsers/$b/chrome" ]] && { BROWSER=$b; break; }; done
+  fi
+  CHROME_BIN="/opt/browsers/${BROWSER}/chrome"
+  if [[ ! -x "$CHROME_BIN" ]]; then
+    log "navigateur « ${BROWSER} » absent de l'image (installés : $(find /opt/browsers -mindepth 1 -maxdepth 1 -printf '%f ' 2>/dev/null))"
+    exit 2
+  fi
+fi
+BIN_VERSION="$("$CHROME_BIN" --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){3}' | head -1 || true)"
+log "navigateur : ${BROWSER:-$CHROME_BIN} ${BIN_VERSION:-version inconnue}"
+
+# Garde anti-rétrogradation : Chrome ne sait pas relire un profil écrit par une version plus
+# récente (au mieux il le réinitialise, au pire il le corrompt). On refuse plutôt que de casser.
+LAST_FILE="$PROFILE_DIR/Last Version"
+if [[ -f "$LAST_FILE" && -n "$BIN_VERSION" ]]; then
+  PREV="$(tr -d '[:space:]' <"$LAST_FILE")"
+  NEWEST="$(printf '%s\n%s\n' "$PREV" "$BIN_VERSION" | sort -V | tail -1)"
+  if [[ "$PREV" != "$BIN_VERSION" && "$NEWEST" == "$PREV" ]]; then
+    if [[ "$ALLOW_DOWNGRADE" == "1" ]]; then
+      log "attention : profil écrit par $PREV, ouvert avec $BIN_VERSION (ALLOW_DOWNGRADE=1)"
+    else
+      log "refus : profil écrit par Chrome $PREV, plus récent que $BIN_VERSION. Il serait abîmé."
+      log "Utilise un navigateur au moins aussi récent, restaure une sauvegarde, ou force avec ALLOW_DOWNGRADE=1."
+      exit 3
+    fi
+  fi
+fi
 
 # --- Hygiène du profil -------------------------------------------------------
 # Verrous laissés par un arrêt brutal : sinon Chrome croit le profil déjà ouvert.

@@ -1,6 +1,6 @@
 # 0004. Chrome for Testing à version figée
 
-- Statut : Acceptée
+- Statut : Remplacée par 0033
 - Date : 2026-12-20
 
 ## Contexte
@@ -20,4 +20,4 @@ L'image installe Chrome for Testing à une version précise (`ARG CHROME_VERSION
 
 - Il faut suivre les versions et monter régulièrement : une version trop vieille devient elle-même un signal (User-Agent ancien).
 - Avant de monter, sauvegarder les profils.
-- Constaté le 2026-12-20 : Chrome for Testing affiche un bandeau « réservé aux tests automatisés » sous la barre d'adresse. Il réduit le viewport d'environ 57 px, ce qui se lit dans `outerHeight - innerHeight` (143 px au lieu de ~86). Décision à revoir.
+- Constaté le 2026-12-20 : Chrome for Testing affiche un bandeau « réservé aux tests automatisés » sous la barre d'adresse. Il réduit le viewport d'environ 57 px, ce qui se lit dans `outerHeight - innerHeight` (143 px au lieu de ~86). Voir l'ADR 0033.

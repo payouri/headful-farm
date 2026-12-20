@@ -17,8 +17,8 @@ Trois objectifs :
 
 ```bash
 npm install && npm link                    # `farm` disponible partout (sinon ./bin/farm)
-farm build                                 # image Docker (Chrome for Testing figé)
-farm create p1 --tz Europe/Paris --lang fr-FR --proxy http://ip:port --note "compte A"
+farm build                                 # image Docker avec chrome, chromium et cft
+farm create p1 --browser chrome --tz Europe/Paris --lang fr-FR --proxy http://ip:port --note "compte A"
 farm doctor p1                             # l'empreinte colle-t-elle aux réglages ?
 farm ls
 ```
@@ -55,6 +55,40 @@ $ farm release p1
 Chaque action n'affiche que la nouvelle page ou ce qui a changé, plafonné ; le contenu complet
 part dans un fichier du profil dont le chemin est affiché.
 
+## Comparer les navigateurs
+
+L'image contient trois navigateurs ; chaque profil choisit le sien.
+
+| `--browser` | Quoi | À savoir |
+|---|---|---|
+| `chrome` (défaut) | Chrome stable officiel | figé au build de l'image (`--chrome-version` si Google la garde encore) |
+| `chromium` | paquet Debian | `doctor` vérifie les codecs H.264 / AAC, absents de certaines compilations |
+| `cft` | Chrome for Testing | version exacte au choix, mais bandeau « tests automatisés » repérable |
+
+```bash
+farm build --browsers "chrome chromium"     # n'installer que certains navigateurs
+farm create p-chrome --browser chrome   --proxy http://ip1:port
+farm create p-chromium --browser chromium --proxy http://ip2:port
+farm set p-chrome --browser cft            # changer de navigateur (au prochain démarrage)
+```
+
+Au fil de l'utilisation, le journal (`journal.jsonl` dans le dossier des profils) compte les pages
+chargées et les incidents. Les plus évidents (captcha, `/checkpoint`, accès refusé, limite de
+fréquence) sont détectés tout seuls ; les autres se signalent à la main :
+
+```bash
+farm incident p-chrome logout --site exemple.fr --note "déconnecté après 40 pages"
+farm incident p-chrome --undo              # faux positif détecté automatiquement
+farm rank --since 30d --site exemple.fr   # du plus repéré au moins repéré
+```
+
+Le score est la somme pondérée des incidents (blocage 10, vérification 4, déconnexion 3,
+captcha 2, limite 2, autre 1) pour 100 pages. Il ne veut dire quelque chose qu'à usage
+comparable : mêmes sites, même rythme, proxys de même qualité pour chaque navigateur.
+
+Un profil écrit par une version plus récente refuse de s'ouvrir avec un navigateur plus
+ancien : Chrome l'abîmerait ([ADR 0034](docs/adr/0034-garde-anti-retrogradation.md)).
+
 ## Gestion des profils
 
 Côté code (orchestrateur, scripts), tout passe par `Farm` ; la CLI n'en est qu'une façade.
@@ -82,7 +116,8 @@ lease.release();                               // le profil reste lancé pour la
 | `ls` | état, détenteur du bail, dernière activité, note |
 | `reap --idle 15m` | arrête les profils sans bail inactifs : à planifier en cron |
 | `release` | libère le bail d'un agent planté |
-| `doctor` | langue, fuseau, écran, WebGL, `navigator.webdriver`, bandeaux, proxy |
+| `doctor` | langue, fuseau, écran, WebGL, codecs, `navigator.webdriver`, bandeaux, proxy |
+| `incident`, `rank` | journal des incidents, classement des navigateurs |
 | `backup [--stop]`, `restore [--name]` | archive `.tar.gz` sans caches, profil arrêté |
 
 Chaque profil est un dossier : `profile.json` (réglages, modifiables à la main), `state.json`
@@ -136,18 +171,18 @@ Le client CDP n'active jamais le domaine `Runtime` et n'évalue du JS que dans u
 léger tremblement, dépassement de la cible suivi d'une correction de temps en temps, point de clic
 aléatoire dans l'élément. Pas d'émulation tactile : sur un poste de bureau, c'est plus suspect qu'utile.
 
-**Durabilité.** Au démarrage, le conteneur supprime les verrous `Singleton*`, marque la session
-précédente comme fermée proprement et vide les caches jetables (`PURGE_CACHE=0` pour garder).
-Cookies, Local Storage et IndexedDB sont conservés. À l'arrêt, Chrome a 20 s pour tout écrire.
-La version de Chrome est figée (`farm build --chrome-version …`) : un profil migré vers une version
-plus récente ne peut pas revenir en arrière.
+**Durabilité.** Au démarrage, le script refuse un profil écrit par une version plus récente du
+navigateur, supprime les verrous `Singleton*`, marque la session précédente comme fermée
+proprement et vide les caches jetables (`PURGE_CACHE=0` pour les garder). Cookies, Local Storage
+et IndexedDB sont conservés. À l'arrêt, Chrome a 20 s pour tout écrire. Les versions des
+navigateurs ne changent qu'à la reconstruction de l'image.
 
 Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`](docs/adr/README.md).
 
 ## Limites connues
 
-- **Bandeau Chrome for Testing** : CfT affiche « réservé aux tests automatisés » sous la barre
-  d'adresse, ce qui réduit le viewport d'environ 57 px (repérable). Remplacement à décider (ADR 0004).
+- **Bandeau Chrome for Testing** : avec `--browser cft`, un bandeau « réservé aux tests automatisés »
+  réduit le viewport d'environ 57 px (repérable). D'où `chrome` par défaut ([ADR 0033](docs/adr/0033-image-multi-navigateurs.md)).
 - **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. C'est repérable,
   mais moins qu'une absence totale de WebGL. Avec un GPU sur l'hôte : `farm create p1 --gpu`
   (monte `/dev/dri`, non testé).
@@ -164,7 +199,8 @@ Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`]
 ## Structure
 
 ```
-docker/Dockerfile        image : Debian slim + Xvfb + Chrome for Testing + noVNC
+docker/Dockerfile        image : Debian 13 + Xvfb + noVNC + navigateurs (install-browsers.sh)
+docker/seccomp-chrome.json  profil seccomp pour la sandbox de Chrome
 docker/entrypoint.sh     démarrage, hygiène du profil, arrêt propre (marche aussi hors Docker)
 bin/farm                 lanceur de la CLI
 src/cli.ts               CLI `farm` : profils (façade de src/farm)
@@ -176,6 +212,7 @@ src/cdp/page.ts          actions humaines + lecture économe
 src/cdp/snapshot.ts      rendu compact de l'arbre d'accessibilité, diff
 src/human/               souris, clavier, aléa
 src/farm/session.ts      état entre deux commandes CLI (onglet, curseur, instantanés)
+src/farm/journal.ts      journal d'usage, détection d'incidents, classement
 .claude/skills/browser-farm/SKILL.md   mode d'emploi pour l'agent
 test/unit, test/e2e.sh   tests unitaires et parcours agent complet (lancés par la CI)
 examples/demo.ts

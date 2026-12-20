@@ -39,7 +39,9 @@ function profileEnv(p: ProfileConfig, opts: StartOptions): Record<string, string
     SCREEN_H: String(p.screen.h),
     VNC: opts.vnc ? "1" : "0",
     GPU: p.gpu ? "1" : "0",
+    BROWSER: p.browser ?? "chrome",
   };
+  if (process.env.FARM_ALLOW_DOWNGRADE === "1") env.ALLOW_DOWNGRADE = "1";
   if (p.acceptLang) env.ACCEPT_LANG = p.acceptLang;
   if (p.proxy) env.PROXY = p.proxy;
   return env;
@@ -144,7 +146,10 @@ export class DockerRuntime implements Runtime {
 
 // --- Local ---------------------------------------------------------------------
 
-function findChrome(): string {
+function findChrome(browser?: string): string {
+  // FARM_BIN_CHROMIUM, FARM_BIN_CFT… pour tester plusieurs navigateurs en local.
+  const specific = browser ? process.env[`FARM_BIN_${browser.toUpperCase()}`] : undefined;
+  if (specific) return specific;
   if (process.env.FARM_CHROME_BIN) return process.env.FARM_CHROME_BIN;
   for (const c of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"]) {
     const r = spawnSync("sh", ["-c", `command -v ${c}`], { encoding: "utf8" });
@@ -180,7 +185,7 @@ export class LocalRuntime implements Runtime {
       ...process.env,
       ...profileEnv(p, opts),
       PROFILE_DIR: this.store.userDataDir(p.name),
-      CHROME_BIN: findChrome(),
+      CHROME_BIN: findChrome(p.browser),
       DEBUG_PORT: String(cdpPort(p)),
       RELAY_PORT: "", // Chrome écoute déjà sur 127.0.0.1 de l'hôte
       DISPLAY_NUM: String(DISPLAY_BASE + p.index),

@@ -12,8 +12,13 @@ export const CDP_BASE = 9300;
 export const VNC_BASE = 6300;
 export const DISPLAY_BASE = 100;
 
+export const BROWSERS = ["chrome", "chromium", "cft"] as const;
+export type BrowserKind = (typeof BROWSERS)[number];
+
 export interface ProfileConfig {
   name: string;
+  /** Navigateur de l'image à utiliser (chrome stable, chromium, Chrome for Testing). */
+  browser?: BrowserKind;
   /** Décide des ports (CDP 9300+i, noVNC 6300+i) et de l'écran local (:100+i). */
   index: number;
   tz: string;
@@ -36,6 +41,8 @@ export interface ProfileState {
   vnc?: boolean;
   lastStartedAt?: string;
   lastStoppedAt?: string;
+  /** Version du navigateur au dernier démarrage (lue sur /json/version). */
+  browserVersion?: string;
   /** Dernière activité d'un agent (fin de bail, heartbeat). Sert à l'arrêt des profils inactifs. */
   lastUsedAt?: string;
 }
@@ -45,6 +52,7 @@ export type CreateOptions = Partial<Omit<ProfileConfig, "name" | "index" | "crea
 export const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,40}$/;
 
 const DEFAULTS = {
+  browser: "chrome" as BrowserKind,
   tz: "Europe/Paris",
   lang: "fr-FR",
   screen: { w: 1280, h: 800 },
@@ -105,6 +113,7 @@ export class ProfileStore {
 
   create(name: string, opts: CreateOptions = {}, cloneUserData?: (from: string, to: string) => void): ProfileConfig {
     if (!NAME_RE.test(name)) throw new Error("nom attendu : minuscules, chiffres, - et _ (41 caractères max)");
+    if (opts.browser && !BROWSERS.includes(opts.browser)) throw new Error(`navigateur inconnu : ${opts.browser} (${BROWSERS.join(", ")})`);
     if (this.exists(name)) throw new Error(`le profil ${name} existe déjà`);
     const { from, ...rest } = opts;
     const cfg: ProfileConfig = {
@@ -121,6 +130,7 @@ export class ProfileStore {
   }
 
   update(name: string, patch: Partial<ProfileConfig>): ProfileConfig {
+    if (patch.browser && !BROWSERS.includes(patch.browser)) throw new Error(`navigateur inconnu : ${patch.browser} (${BROWSERS.join(", ")})`);
     const { name: _n, index: _i, createdAt: _c, ...allowed } = patch;
     const cfg = { ...this.get(name), ...allowed };
     writeJson(this.file(name, "profile.json"), cfg);

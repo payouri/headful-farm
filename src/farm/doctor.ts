@@ -25,6 +25,8 @@ interface Probe {
   webgl: string | null;
   touch: number;
   plugins: number;
+  h264: string;
+  aac: string;
 }
 
 const PROBE = `(() => {
@@ -41,6 +43,8 @@ const PROBE = `(() => {
     webgl: gl ? (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : 'masqué') : null,
     touch: navigator.maxTouchPoints,
     plugins: navigator.plugins.length,
+    h264: document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'),
+    aac: document.createElement('audio').canPlayType('audio/mp4; codecs="mp4a.40.2"'),
   };
 })()`;
 
@@ -81,6 +85,9 @@ export async function probeProfile(endpoint: string, p: ProfileConfig): Promise<
 
   add("tactile", r.touch > 0 ? "warn" : "ok", `maxTouchPoints=${r.touch}`);
   add("plugins", r.plugins > 0 ? "ok" : "warn", String(r.plugins));
+  // Chrome sait toujours lire H.264 et AAC ; un Chromium sans codecs propriétaires se trahit ici.
+  const codecsOk = r.h264 !== "" && r.aac !== "";
+  add("codecs", codecsOk ? "ok" : "warn", `H.264 : ${r.h264 || "non"}, AAC : ${r.aac || "non"}`);
   if (!p.proxy) add("proxy", "warn", "aucun : le profil sort avec l'IP de la machine");
   return checks;
 }

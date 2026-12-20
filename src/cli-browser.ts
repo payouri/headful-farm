@@ -12,6 +12,35 @@ import { join, resolve } from "node:path";
 import type { ActResult, Page } from "./cdp/page.ts";
 import { type Farm, openSession } from "./farm/index.ts";
 import type { AgentSession } from "./farm/session.ts";
+import { appendEvent, detectIncident } from "./farm/journal.ts";
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname || url.split(":")[0];
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * À chaque nouvelle page : on la compte dans le journal et on cherche les incidents
+ * évidents (captcha, vérification, blocage). Renvoie un avertissement à afficher, ou "".
+ */
+async function recordPage(s: AgentSession): Promise<string> {
+  const info = await s.page.evaluateIsolated<{ url: string; title: string; text: string; iframes: string }>(`({
+    url: location.href,
+    title: document.title,
+    text: (document.body ? document.body.innerText : '').slice(0, 3000),
+    iframes: [...document.querySelectorAll('iframe')].map(f => f.src + ' ' + (f.title || '')).join(' '),
+  })`);
+  const base = { profile: s.profile, browser: s.browserKind, version: s.browserVersion, site: hostOf(info.url) };
+  appendEvent(s.root, { ...base, kind: "page" });
+  const hit = detectIncident(info);
+  if (!hit) return "";
+  appendEvent(s.root, { ...base, kind: "incident", type: hit.type, auto: true, note: hit.reason });
+  return `⚠ incident probable : ${hit.type} (${hit.reason}). Arrête-toi et préviens l'humain. ` +
+    `Faux positif ? farm incident ${s.profile} --undo\n`;
+}
 
 type Flags = Record<string, string | boolean | undefined>;
 
@@ -52,13 +81,14 @@ async function withSession(farm: Farm, name: string | undefined, f: Flags, fn: (
 
 /** Ce qu'on montre après une action : la nouvelle page, ou seulement ce qui a changé. */
 async function report(s: AgentSession, r: ActResult<unknown>, f: Flags, prefix = ""): Promise<string> {
-  if (f.quiet) return prefix.trim();
+  if (f.quiet) return ((r.navigated ? await recordPage(s).catch(() => "") : "") + prefix).trim();
   const page = s.page;
   const max = num(f.max, 3000);
   if (r.navigated) {
+    const warning = await recordPage(s).catch(() => "");
     const head = `→ ${await page.url()} « ${await page.title()} »`;
     const snap = await page.snapshot({ interactiveOnly: true, maxChars: 1e9 });
-    return prefix + head + "\n" + cap(snap, max, join(s.outDir, "snapshot.txt"));
+    return warning + prefix + head + "\n" + cap(snap, max, join(s.outDir, "snapshot.txt"));
   }
   const d = await page.diff({ interactiveOnly: true, maxChars: 1e9 });
   return prefix + cap(d, Math.min(max, 1500), join(s.outDir, "diff.txt"));

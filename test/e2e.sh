@@ -15,7 +15,9 @@ ref() { grep -oE "$1 \\[ref=e[0-9]+\\]" <<<"$2" | head -1 | grep -oE 'e[0-9]+'; 
 
 trap '$FARM stop "$P" --force >/dev/null 2>&1 || true' EXIT
 
-$FARM create "$P" --tz America/Bogota --lang es-CO --proxy none >/dev/null
+BROWSER_ARGS=()
+[[ -n "${E2E_BROWSER:-}" ]] && BROWSER_ARGS=(--browser "$E2E_BROWSER")
+$FARM create "$P" "${BROWSER_ARGS[@]}" --tz America/Bogota --lang es-CO --proxy none >/dev/null
 
 out=$($FARM open "$P" "$FIXTURES/login.html")
 echo "$out"
@@ -48,11 +50,25 @@ expect "$($FARM text "$P")" 'Connecté en tant que agent@exemple.co' "texte de l
 out=$($FARM back "$P")
 expect "$out" '« Connexion »' "retour arrière"
 
+# Détection automatique d'incident, puis retrait du faux positif.
+out=$($FARM open "$P" "$FIXTURES/challenge.html")
+expect "$out" 'incident probable : captcha' "détection automatique d'un défi"
+expect "$($FARM incident "$P" --undo)" 'retiré : captcha' "retrait de l'incident"
+$FARM incident "$P" checkpoint --site test.local --note e2e >/dev/null
+rank=$($FARM rank)
+echo "$rank"
+expect "$rank" "${E2E_BROWSER:-chrome}" "classement"
+$FARM back "$P" --quiet
+
 shot=$($FARM shot "$P")
 [[ -s "$shot" ]] || fail "capture vide"
 
 doc=$($FARM doctor "$P" || true)
 echo "$doc"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  # shellcheck disable=SC2016  # backquotes Markdown, pas une substitution
+  printf '### doctor : %s (%s)\n```\n%s\n```\n' "${E2E_BROWSER:-défaut}" "${FARM_RUNTIME:-docker}" "$doc" >>"$GITHUB_STEP_SUMMARY"
+fi
 expect "$doc" '✓ langue' "doctor : langue"
 expect "$doc" '✓ fuseau' "doctor : fuseau"
 expect "$doc" '✓ navigator.webdriver' "doctor : webdriver"
@@ -63,4 +79,12 @@ fi
 
 $FARM release "$P" >/dev/null
 $FARM stop "$P"
+
+# Garde anti-rétrogradation : un profil écrit par une version plus récente ne démarre pas.
+LAST="$FARM_DIR/$P/user-data/Last Version"
+cp "$LAST" "$LAST.bak"
+echo "999.0.0.0" >"$LAST"
+if out=$($FARM start "$P" 2>&1); then fail "le profil aurait dû refuser de démarrer"; fi
+expect "$out" 'plus récent' "garde anti-rétrogradation"
+mv "$LAST.bak" "$LAST"
 echo "OK : parcours e2e réussi"

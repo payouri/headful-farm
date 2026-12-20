@@ -3,7 +3,7 @@
  * farm : gère des profils Chrome isolés (un conteneur Docker par profil, ou en local).
  *
  * Profils
- *   farm create <nom> [--tz Europe/Paris] [--lang fr-FR] [--accept-lang …] [--proxy URL]
+ *   farm create <nom> [--browser chrome|chromium|cft] [--tz Europe/Paris] [--lang fr-FR] [--accept-lang …] [--proxy URL]
  *                     [--screen 1280x800] [--memory 1g] [--cpus 1] [--gpu] [--note …] [--from <modèle>]
  *   farm set <nom> [mêmes options]      modifie les réglages (redémarrage si besoin)
  *   farm ls                             profils, état, bail, dernière activité
@@ -20,6 +20,10 @@
  *
  * Contrôle et sauvegarde
  *   farm doctor <nom>                   empreinte annoncée vs réglages du profil
+ *   farm incident <nom> <type> [--site exemple.fr] [--note …]
+ *                                       types : blocked, checkpoint, logout, captcha, ratelimit, other
+ *   farm incident <nom> --undo          retire le dernier incident (faux positif)
+ *   farm rank [--since 30d] [--site …]  navigateurs du plus repéré au moins repéré
  *   farm backup <nom> [--out backups] [--stop]
  *   farm restore <archive.tar.gz> [--name <nouveau>]
  *
@@ -40,17 +44,18 @@
  *   Options : --as <agent> (ou FARM_HOLDER), --ttl 10m, --max <caractères>, --quiet
  *
  * Image
- *   farm build [--chrome-version 158.0.8127.107]
+ *   farm build [--browsers "chrome chromium cft"] [--chrome-version X] [--cft-version Y]
  *
  * Environnement : FARM_DIR (défaut ~/.agent-browser-farm/profiles), FARM_RUNTIME (docker | local),
- * FARM_IMAGE, FARM_CHROME_BIN (runtime local), FARM_HOLDER, FARM_LEASE_TTL.
+ * FARM_IMAGE, FARM_CHROME_BIN ou FARM_BIN_<NAVIGATEUR> (runtime local), FARM_HOLDER, FARM_LEASE_TTL,
+ * FARM_ALLOW_DOWNGRADE=1 (ouvrir un profil écrit par une version plus récente, à tes risques).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { Farm, type ProfileConfig } from "./farm/index.ts";
+import { Farm, INCIDENTS, type IncidentType, type ProfileConfig } from "./farm/index.ts";
 import { ROOT } from "./farm/runtime.ts";
 import { browserCommands } from "./cli-browser.ts";
 
@@ -69,6 +74,7 @@ function need(name: string | undefined, usage: string): string {
 /** Options de profil communes à create et set. */
 function profileOptions(f: Flags): Partial<ProfileConfig> {
   const o: Partial<ProfileConfig> = {};
+  if (f.browser) o.browser = String(f.browser) as ProfileConfig["browser"];
   if (f.tz) o.tz = String(f.tz);
   if (f.lang) o.lang = String(f.lang);
   if (f["accept-lang"]) o.acceptLang = String(f["accept-lang"]);
@@ -106,8 +112,11 @@ const farm = new Farm();
 
 const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void> = {
   build(_pos, f) {
-    const args = ["build", "-t", farm.docker.image, join(ROOT, "docker")];
-    if (f["chrome-version"]) args.splice(1, 0, "--build-arg", `CHROME_VERSION=${f["chrome-version"]}`);
+    const args = ["build", "-t", farm.docker.image];
+    if (f.browsers) args.push("--build-arg", `BROWSERS=${f.browsers}`);
+    if (f["chrome-version"]) args.push("--build-arg", `CHROME_VERSION=${f["chrome-version"]}`);
+    if (f["cft-version"]) args.push("--build-arg", `CFT_VERSION=${f["cft-version"]}`);
+    args.push(join(ROOT, "docker"));
     execFileSync("docker", args, { stdio: "inherit" });
   },
 
@@ -129,6 +138,7 @@ const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void
     const rows = farm.list().map((s) => ({
       nom: s.config.name,
       état: s.running ? `en marche (${s.state.runtime})` : "arrêté",
+      navigateur: `${s.config.browser ?? "chrome"}${s.state.browserVersion ? " " + s.state.browserVersion.split(".")[0] : ""}`,
       bail: s.lease?.holder ?? "-",
       cdp: `127.0.0.1:${9300 + s.config.index}`,
       fuseau: s.config.tz,
@@ -185,6 +195,45 @@ const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void
     if (checks.some((c) => c.level === "fail")) process.exitCode = 1;
   },
 
+  incident([name, type], f) {
+    const n = need(name, "farm incident <nom> <type> [--site s] [--note n] | farm incident <nom> --undo");
+    if (f.undo) {
+      const e = farm.undoIncident(n);
+      console.log(e ? `retiré : ${e.type} du ${e.ts}${e.site ? " sur " + e.site : ""}` : "aucun incident à retirer");
+      return;
+    }
+    const t = need(type, `type attendu : ${Object.keys(INCIDENTS).join(", ")}`) as IncidentType;
+    farm.reportIncident(n, t, { site: f.site ? String(f.site) : undefined, note: f.note ? String(f.note) : undefined });
+    console.log(`incident ${t} noté pour ${n}`);
+  },
+
+  rank(_pos, f) {
+    const rows = farm.rank({ sinceMs: f.since ? parseDuration(String(f.since)) : undefined, site: f.site ? String(f.site) : undefined });
+    if (!rows.length) {
+      console.log("journal vide : les pages et incidents s'y ajoutent au fil de l'utilisation");
+      return;
+    }
+    console.table(
+      rows.map((r, i) => ({
+        rang: i + 1,
+        navigateur: r.browser,
+        versions: r.versions.map((v) => v.split(".")[0]).filter((v, j, a) => a.indexOf(v) === j).join(", ") || "-",
+        profils: r.profiles,
+        pages: r.pages,
+        captcha: r.incidents.captcha,
+        vérif: r.incidents.checkpoint,
+        blocage: r.incidents.blocked,
+        déco: r.incidents.logout,
+        limite: r.incidents.ratelimit,
+        autre: r.incidents.other,
+        "score /100 p.": r.score,
+        "alertes doctor": r.doctorWarnings ?? "-",
+      })),
+    );
+    const small = rows.filter((r) => r.pages < 100).map((r) => r.browser);
+    if (small.length) console.error(`peu de pages pour ${small.join(", ")} : classement encore peu fiable`);
+  },
+
   async backup([name], f) {
     const out = await farm.backup(need(name, "farm backup <nom>"), String(f.out ?? "backups"), { stopFirst: !!f.stop });
     console.log(out);
@@ -210,6 +259,7 @@ Object.assign(commands, browserCommands(farm));
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
+    browser: { type: "string" },
     tz: { type: "string" },
     lang: { type: "string" },
     "accept-lang": { type: "string" },
@@ -228,6 +278,11 @@ const { positionals, values } = parseArgs({
     name: { type: "string" },
     idle: { type: "string" },
     "chrome-version": { type: "string" },
+    "cft-version": { type: "string" },
+    undo: { type: "boolean" },
+    site: { type: "string" },
+    since: { type: "string" },
+    browsers: { type: "string" },
     full: { type: "boolean" },
     max: { type: "string" },
     as: { type: "string" },

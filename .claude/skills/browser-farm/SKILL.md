@@ -47,7 +47,7 @@ farm fill <p> <ref> "<texte>" [--append]                          farm type <p> 
 farm press <p> <touche>             (Enter, Tab, Escape, ArrowDown, Ctrl+a…)
 farm back <p>   farm url <p>   farm tabs <p>   farm tab <p> <n>
 farm text <p>   farm shot <p> [--out f.jpg]   farm eval <p> "<expr>"
-farm release <p>   farm ls   farm doctor <p>
+farm release <p>   farm ls   farm doctor <p>   farm incident <p> <type> [--site …]   farm rank
 Options : --max <caractères>  --quiet (pas de sortie après l'action)  --as <agent>
 ```
 
@@ -60,7 +60,12 @@ Options : --max <caractères>  --quiet (pas de sortie après l'action)  --as <ag
   bannière (cookies, modale) est probablement à fermer d'abord.
 - Les actions sont lentes exprès (souris et frappe humaines) : n'enchaîne pas des dizaines de
   clics inutiles, et ne contourne pas ce rythme.
+- Si une sortie commence par `⚠ incident probable`, arrête-toi et préviens l'humain : l'incident
+  est déjà noté dans le journal. Si c'est manifestement un faux positif, `farm incident <p> --undo`.
 - Captcha, double authentification, demande de connexion : arrête-toi et demande à l'humain.
+- Signale ce que la détection automatique ne voit pas, avec le site concerné :
+  `farm incident <p> logout|checkpoint|blocked|captcha|ratelimit|other --site <domaine> --note "…"`.
+  Ces signalements servent à classer les navigateurs (`farm rank`) : ne les invente pas, ne les omets pas.
   Il peut prendre la main avec `farm restart <p> --vnc` puis ouvrir l'URL noVNC affichée.
 - Ne crée pas, ne supprime pas et ne modifie pas de profil (`create`, `rm`, `set`) sans qu'on te le demande.
 - Si une commande répond qu'un profil est pris par un autre agent, n'utilise pas `release` pour
