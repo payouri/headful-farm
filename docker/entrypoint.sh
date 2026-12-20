@@ -17,6 +17,9 @@ BROWSER_LANG="${BROWSER_LANG:-fr-FR}"
 ACCEPT_LANG="${ACCEPT_LANG:-${BROWSER_LANG},${BROWSER_LANG%%-*},en-US,en}"
 # GPU=1 : /dev/dri monté, rendu matériel. Sinon WebGL passe par SwiftShader (logiciel, repérable).
 GPU="${GPU:-0}"
+# Sous Xvfb, OpenGL via X est logiciel : il faut un chemin qui parle directement au GPU.
+# vulkan (ANGLE sur Vulkan, pilotes Mesa), gl-egl (ANGLE sur EGL), gl (ANGLE sur GLX, logiciel sous Xvfb).
+GPU_BACKEND="${GPU_BACKEND:-vulkan}"
 DEBUG_PORT="${DEBUG_PORT:-9222}"        # port interne de Chrome (127.0.0.1 seulement)
 RELAY_PORT="${RELAY_PORT-9223}"         # port exposé par le relais socat ("" = pas de relais)
 VNC="${VNC:-0}"
@@ -125,7 +128,14 @@ FLAGS=(
   --disable-background-timer-throttling
 )
 if [[ "$GPU" == "1" ]]; then
-  FLAGS+=(--use-gl=angle --use-angle=gl --ignore-gpu-blocklist)
+  # shellcheck disable=SC2054  # virgules voulues dans --enable-features
+  case "$GPU_BACKEND" in
+    vulkan) FLAGS+=(--use-angle=vulkan --enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan --ignore-gpu-blocklist) ;;
+    gl-egl) FLAGS+=(--use-gl=angle --use-angle=gl-egl --ignore-gpu-blocklist) ;;
+    gl)     FLAGS+=(--use-gl=angle --use-angle=gl --ignore-gpu-blocklist) ;;
+    *) log "GPU_BACKEND inconnu : $GPU_BACKEND (vulkan, gl-egl, gl)"; exit 2 ;;
+  esac
+  log "GPU : /dev/dri $( [[ -e /dev/dri/renderD128 ]] && echo présent || echo ABSENT ), moteur ANGLE $GPU_BACKEND"
 else
   # Sans ça, pas de WebGL du tout sous Xvfb, ce qui est encore plus suspect que SwiftShader.
   FLAGS+=(--enable-unsafe-swiftshader)

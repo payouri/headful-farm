@@ -17,7 +17,7 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0010 | [Trajectoires de souris réalistes plutôt qu'émulation tactile](0010-souris-humaine.md) | Acceptée |
 | 0011 | [Frappe par `Input.dispatchKeyEvent` plutôt que `Input.insertText`](0011-clavier-dispatchkeyevent.md) | Acceptée |
 | 0012 | [Langue via `LANGUAGE` et `--accept-lang`, fuseau via `TZ`](0012-langue-et-fuseau.md) | Acceptée |
-| 0013 | [WebGL par SwiftShader par défaut, GPU en option](0013-webgl-swiftshader.md) | Acceptée |
+| 0013 | [WebGL par SwiftShader par défaut, GPU en option](0013-webgl-swiftshader.md) | Acceptée, complétée par 0036 |
 | 0014 | [Hygiène du profil au démarrage et arrêt propre](0014-hygiene-du-profil.md) | Acceptée |
 | 0015 | [Orchestrateur `farm` en CLI sur le binaire docker, profils sur disque](0015-orchestrateur-cli.md) | Acceptée, complétée par 0019, 0020, 0030 |
 | 0016 | [Un proxy par profil, sans identifiants dans Chrome](0016-proxy-par-profil.md) | Acceptée |
@@ -40,3 +40,5 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0033 | [Une image avec trois navigateurs, choisi par profil (Chrome stable par défaut)](0033-image-multi-navigateurs.md) | Acceptée |
 | 0034 | [Refuser d'ouvrir un profil écrit par une version plus récente du navigateur](0034-garde-anti-retrogradation.md) | Acceptée |
 | 0035 | [Journal d'usage, détection prudente des incidents, classement des navigateurs](0035-journal-et-classement.md) | Acceptée |
+| 0036 | [Pas de falsification du moteur WebGL : un vrai GPU, ou SwiftShader assumé](0036-gpu-reel-pas-de-spoof.md) | Acceptée |
+| 0037 | [Podman accepté comme moteur de conteneurs, avec ou sans root](0037-podman.md) | Acceptée |

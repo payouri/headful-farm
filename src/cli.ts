@@ -4,7 +4,7 @@
  *
  * Profils
  *   farm create <nom> [--browser chrome|chromium|cft] [--tz Europe/Paris] [--lang fr-FR] [--accept-lang …] [--proxy URL]
- *                     [--screen 1280x800] [--memory 1g] [--cpus 1] [--gpu] [--note …] [--from <modèle>]
+ *                     [--screen 1280x800] [--memory 1g] [--cpus 1] [--gpu [--gpu-backend vulkan|gl-egl|gl]] [--note …] [--from <modèle>]
  *   farm set <nom> [mêmes options]      modifie les réglages (redémarrage si besoin)
  *   farm ls                             profils, état, bail, dernière activité
  *   farm rm <nom> --yes [--force]       supprime le profil (cookies compris)
@@ -47,7 +47,7 @@
  *   farm build [--browsers "chrome chromium cft"] [--chrome-version X] [--cft-version Y]
  *
  * Environnement : FARM_DIR (défaut ~/.agent-browser-farm/profiles), FARM_RUNTIME (docker | local),
- * FARM_IMAGE, FARM_CHROME_BIN ou FARM_BIN_<NAVIGATEUR> (runtime local), FARM_HOLDER, FARM_LEASE_TTL,
+ * FARM_IMAGE, FARM_DOCKER_BIN (docker ou podman), FARM_CHROME_BIN ou FARM_BIN_<NAVIGATEUR> (runtime local), FARM_HOLDER, FARM_LEASE_TTL,
  * FARM_ALLOW_DOWNGRADE=1 (ouvrir un profil écrit par une version plus récente, à tes risques).
  */
 import { execFileSync } from "node:child_process";
@@ -82,6 +82,13 @@ function profileOptions(f: Flags): Partial<ProfileConfig> {
   if (f.memory) o.memory = String(f.memory);
   if (f.cpus) o.cpus = String(f.cpus);
   if (f.gpu !== undefined) o.gpu = !!f.gpu;
+  if (f["no-gpu"]) o.gpu = false;
+  if (f["gpu-backend"]) {
+    const b = String(f["gpu-backend"]);
+    if (!["vulkan", "gl-egl", "gl"].includes(b)) die("--gpu-backend : vulkan, gl-egl ou gl");
+    o.gpuBackend = b as ProfileConfig["gpuBackend"];
+    o.gpu = true;
+  }
   if (f.note) o.note = String(f.note);
   if (f.screen) {
     const [w, h] = String(f.screen).split("x").map(Number);
@@ -117,7 +124,7 @@ const commands: Record<string, (pos: string[], f: Flags) => Promise<void> | void
     if (f["chrome-version"]) args.push("--build-arg", `CHROME_VERSION=${f["chrome-version"]}`);
     if (f["cft-version"]) args.push("--build-arg", `CFT_VERSION=${f["cft-version"]}`);
     args.push(join(ROOT, "docker"));
-    execFileSync("docker", args, { stdio: "inherit" });
+    execFileSync(farm.docker.engine.bin, args, { stdio: "inherit" });
   },
 
   create([name], f) {
@@ -268,6 +275,8 @@ const { positionals, values } = parseArgs({
     memory: { type: "string" },
     cpus: { type: "string" },
     gpu: { type: "boolean" },
+    "no-gpu": { type: "boolean" },
+    "gpu-backend": { type: "string" },
     note: { type: "string" },
     from: { type: "string" },
     vnc: { type: "boolean" },

@@ -29,6 +29,8 @@ export interface ProfileConfig {
   memory: string;
   cpus: string;
   gpu: boolean;
+  /** Avec gpu : chemin vers le GPU (vulkan par défaut, gl-egl, gl). */
+  gpuBackend?: "vulkan" | "gl-egl" | "gl";
   createdAt: string;
   /** Texte libre : compte associé, usage… */
   note?: string;

@@ -2,7 +2,7 @@
 # L'image peut contenir plusieurs navigateurs ; chaque profil choisit le sien au démarrage (BROWSER).
 
 # Debian 13 : son paquet chromium reçoit encore les mises à jour de sécurité.
-FROM debian:trixie-slim
+FROM docker.io/library/debian:trixie-slim
 
 # Navigateurs installés : chrome (Chrome stable), chromium (Debian), cft (Chrome for Testing).
 ARG BROWSERS="chrome chromium cft"
@@ -20,8 +20,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       # Polices : un poste « normal » en a beaucoup, et la liste est lisible par les sites.
       fonts-liberation fonts-dejavu-core fonts-noto-core fonts-noto-color-emoji \
       fonts-noto-cjk fonts-freefont-ttf \
-      # Pilotes Mesa, utilisés seulement avec GPU=1 (/dev/dri monté).
-      libgl1-mesa-dri libegl1 libgles2 \
+      # Pilotes Mesa (OpenGL/EGL et Vulkan), utilisés seulement avec GPU=1 (/dev/dri monté).
+      libgl1-mesa-dri libegl1 libgles2 mesa-vulkan-drivers libvulkan1 \
     && rm -rf /var/lib/apt/lists/* \
     # Xvfb ne crée pas ce dossier s'il ne tourne pas en root.
     && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix

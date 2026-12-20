@@ -183,9 +183,11 @@ Chaque choix est détaillé, avec les alternatives écartées, dans [`docs/adr`]
 
 - **Bandeau Chrome for Testing** : avec `--browser cft`, un bandeau « réservé aux tests automatisés »
   réduit le viewport d'environ 57 px (repérable). D'où `chrome` par défaut ([ADR 0033](docs/adr/0033-image-multi-navigateurs.md)).
-- **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. C'est repérable,
-  mais moins qu'une absence totale de WebGL. Avec un GPU sur l'hôte : `farm create p1 --gpu`
-  (monte `/dev/dri`, non testé).
+- **WebGL** : sans GPU, le rendu passe par SwiftShader et le nom du moteur le dit. On ne le
+  falsifie pas : une incohérence se repère mieux qu'un rendu logiciel ([ADR 0036](docs/adr/0036-gpu-reel-pas-de-spoof.md)).
+  Avec un GPU Intel ou AMD sur l'hôte : `farm create p1 --gpu` (moteur `--gpu-backend vulkan`
+  par défaut, `gl-egl` ou `gl` sinon). Pas encore validé sur du matériel : lancer
+  `test/gpu-check.sh` sur la machine, qui essaie les trois moteurs et résume.
 - **Proxy avec identifiants** : `--proxy-server` ne les accepte pas. Passe par un proxy local
   qui les ajoute (gost, 3proxy…).
 - **Éléments cliquables sans rôle** (un `div` avec `onclick`) : invisibles dans l'arbre
@@ -215,7 +217,8 @@ src/farm/session.ts      état entre deux commandes CLI (onglet, curseur, instan
 src/farm/journal.ts      journal d'usage, détection d'incidents, classement
 .claude/skills/browser-farm/SKILL.md   mode d'emploi pour l'agent
 test/unit, test/e2e.sh   tests unitaires et parcours agent complet (lancés par la CI)
+test/gpu-check.sh        essai du rendu GPU sur une vraie machine
 examples/demo.ts
 ```
 
-Prérequis : Node ≥ 22.4, et Docker (ou Linux + Xvfb + Chrome en runtime local).
+Prérequis : Node ≥ 22.4, et Docker ou Podman (ou Linux + Xvfb + Chrome en runtime local).

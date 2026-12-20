@@ -5,7 +5,7 @@
  *            Pratique pour le développement ou une machine sans Docker, mais sans isolation.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CDP_BASE, DISPLAY_BASE, type ProfileConfig, type ProfileStore, VNC_BASE } from "./store.ts";
@@ -42,6 +42,7 @@ function profileEnv(p: ProfileConfig, opts: StartOptions): Record<string, string
     BROWSER: p.browser ?? "chrome",
   };
   if (process.env.FARM_ALLOW_DOWNGRADE === "1") env.ALLOW_DOWNGRADE = "1";
+  if (p.gpuBackend) env.GPU_BACKEND = p.gpuBackend;
   if (p.acceptLang) env.ACCEPT_LANG = p.acceptLang;
   if (p.proxy) env.PROXY = p.proxy;
   return env;
@@ -77,20 +78,43 @@ export async function cdpAlive(port: number): Promise<boolean> {
 
 export const containerName = (name: string) => `abf-${name}`;
 
+const hasCommand = (c: string) => spawnSync("sh", ["-c", `command -v ${c}`]).status === 0;
+
+/**
+ * Moteur de conteneurs : docker, ou podman (Arch, Fedora…). FARM_DOCKER_BIN pour forcer.
+ * Podman sans root ne gère pas les UID/GID comme Docker : voir les options dans start().
+ */
+export function containerEngine(): { bin: string; podman: boolean; rootless: boolean } {
+  const bin = process.env.FARM_DOCKER_BIN ?? (hasCommand("docker") ? "docker" : hasCommand("podman") ? "podman" : "docker");
+  const podman = /podman$/.test(bin) || spawnSync(bin, ["--version"], { encoding: "utf8" }).stdout?.toLowerCase().includes("podman") === true;
+  const rootless = podman && spawnSync(bin, ["info", "--format", "{{.Host.Security.Rootless}}"], { encoding: "utf8" }).stdout?.trim() === "true";
+  return { bin, podman, rootless };
+}
+
 export class DockerRuntime implements Runtime {
   readonly kind = "docker" as const;
+  private engineCache?: ReturnType<typeof containerEngine>;
 
   constructor(
     private store: ProfileStore,
-    readonly image = process.env.FARM_IMAGE ?? "agent-browser-farm/chrome:latest",
+    private imageOverride = process.env.FARM_IMAGE,
   ) {}
 
+  get engine() {
+    return (this.engineCache ??= containerEngine());
+  }
+
+  /** Podman exige un nom complet pour une image locale (pas de résolution de nom court). */
+  get image(): string {
+    return this.imageOverride ?? `${this.engine.podman ? "localhost/" : ""}agent-browser-farm/chrome:latest`;
+  }
+
   private docker(args: string[], quiet = false): string {
-    const r = spawnSync("docker", args, { encoding: "utf8" });
-    if (r.error) throw new Error(`docker introuvable : ${r.error.message}`);
+    const r = spawnSync(this.engine.bin, args, { encoding: "utf8" });
+    if (r.error) throw new Error(`${this.engine.bin} introuvable : ${r.error.message}`);
     if (r.status !== 0) {
       if (quiet) return "";
-      throw new Error(`docker ${args[0]} a échoué : ${r.stderr.trim()}`);
+      throw new Error(`${this.engine.bin} ${args[0]} a échoué : ${r.stderr.trim()}`);
     }
     return r.stdout.trim();
   }
@@ -107,10 +131,13 @@ export class DockerRuntime implements Runtime {
     if (this.status(p)) this.docker(["rm", "-f", containerName(p.name)], true); // conteneur mort laissé là
     const uid = process.getuid?.() ?? 1000;
     const gid = process.getgid?.() ?? 1000;
+    // Podman sans root : keep-id fait correspondre l'utilisateur du conteneur au tien (droits
+    // sur le profil monté). Docker et Podman en root : on passe ton UID:GID directement.
+    const identity = this.engine.rootless ? ["--userns", "keep-id"] : ["--user", `${uid}:${gid}`];
     const args = [
       "run", "-d",
       "--name", containerName(p.name),
-      "--user", `${uid}:${gid}`,
+      ...identity,
       "--label", "agent-browser-farm=1",
       "-v", `${this.store.userDataDir(p.name)}:/profile`,
       // Boucle locale seulement : le port CDP donne le contrôle total du navigateur.
@@ -122,7 +149,14 @@ export class DockerRuntime implements Runtime {
       ...Object.entries(profileEnv(p, opts)).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
     ];
     if (opts.vnc) args.push("-p", `127.0.0.1:${vncPort(p)}:6080`);
-    if (p.gpu) args.push("--device", "/dev/dri");
+    if (p.gpu) {
+      args.push("--device", "/dev/dri");
+      // Le conteneur tourne avec l'UID de l'utilisateur : il lui faut le groupe des nœuds du GPU
+      // (render, video), sinon Chrome ne peut pas les ouvrir et retombe sur le rendu logiciel.
+      // Podman sans root ne peut pas ajouter un GID de l'hôte : keep-groups transmet tes groupes.
+      if (this.engine.rootless) args.push("--group-add", "keep-groups");
+      else for (const gid of driGroups()) args.push("--group-add", String(gid));
+    }
     // Profil seccomp qui autorise les espaces de noms utilisateur : la sandbox de Chrome en a besoin.
     // FARM_SECCOMP=default pour garder celui de Docker, ou un chemin vers un autre profil.
     const seccomp = process.env.FARM_SECCOMP ?? join(ROOT, "docker", "seccomp-chrome.json");
@@ -139,8 +173,16 @@ export class DockerRuntime implements Runtime {
   }
 
   logs(p: ProfileConfig, tail = 100): string {
-    const r = spawnSync("docker", ["logs", "--tail", String(tail), containerName(p.name)], { encoding: "utf8" });
+    const r = spawnSync(this.engine.bin, ["logs", "--tail", String(tail), containerName(p.name)], { encoding: "utf8" });
     return `${r.stdout ?? ""}${r.stderr ?? ""}`; // le journal de Chrome sort sur stderr
+  }
+}
+
+function driGroups(): number[] {
+  try {
+    return [...new Set(readdirSync("/dev/dri").map((f) => statSync(join("/dev/dri", f)).gid))].filter((g) => g !== 0);
+  } catch {
+    return []; // pas de /dev/dri ici (macOS, machine sans GPU) : Docker le signalera
   }
 }
 

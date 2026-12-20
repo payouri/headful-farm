@@ -1,6 +1,6 @@
 # 0013. WebGL par SwiftShader par défaut, GPU en option
 
-- Statut : Acceptée
+- Statut : Acceptée, complétée par 0036 (mode GPU)
 - Date : 2026-12-20
 
 ## Contexte

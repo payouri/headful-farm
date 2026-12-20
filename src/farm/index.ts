@@ -40,7 +40,7 @@ export interface AcquireOptions {
 }
 
 /** Réglages dont le changement demande un redémarrage. */
-const RESTART_KEYS: (keyof ProfileConfig)[] = ["browser", "tz", "lang", "acceptLang", "proxy", "screen", "memory", "cpus", "gpu"];
+const RESTART_KEYS: (keyof ProfileConfig)[] = ["browser", "tz", "lang", "acceptLang", "proxy", "screen", "memory", "cpus", "gpu", "gpuBackend"];
 
 export class Farm {
   readonly store: ProfileStore;
@@ -220,7 +220,9 @@ export class Farm {
       checks.push({ name: "cdp", level: "fail", detail: `pas de réponse sur ${st.endpoint}` });
       return checks;
     }
-    const all = [...checks, ...(await probeProfile(st.endpoint, st.config))];
+    // Port de Chrome à l'intérieur du conteneur (9222), ou le port du profil en local.
+    const internalPort = (st.state.runtime ?? this.defaultRuntime) === "docker" ? 9222 : cdpPort(st.config);
+    const all = [...checks, ...(await probeProfile(st.endpoint, st.config, internalPort))];
     appendEvent(this.store.root, {
       profile: name,
       browser: st.config.browser ?? "chrome",

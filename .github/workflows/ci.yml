@@ -28,7 +28,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: shellcheck
-        run: shellcheck docker/entrypoint.sh test/e2e.sh bin/farm
+        run: shellcheck docker/*.sh test/*.sh bin/farm
 
   e2e-local:
     name: Parcours agent (runtime local, Xvfb)
