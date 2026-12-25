@@ -9,7 +9,7 @@ Chrome headful ignore `--remote-debugging-address` et n'écoute que sur 127.0.0.
 
 ## Décision
 
-`socat` relaie le port 9223 du conteneur vers le 9222 interne de Chrome. Docker ne publie ce port que sur `127.0.0.1` de l'hôte (`-p 127.0.0.1:930X:9223`). Même règle pour noVNC (`630X`).
+`socat` relaie le port 9223 du conteneur vers le 9222 interne de Chrome. Docker ne publie ce port que sur `127.0.0.1` de l'hôte (`-p 127.0.0.1:930X:9223`). Même règle pour noVNC (`630X`), y compris en runtime local, où `websockify` écoute directement sur `127.0.0.1:630X`.
 
 ## Alternatives écartées
 

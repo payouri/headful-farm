@@ -23,6 +23,10 @@ GPU_BACKEND="${GPU_BACKEND:-vulkan}"
 DEBUG_PORT="${DEBUG_PORT:-9222}"        # port interne de Chrome (127.0.0.1 seulement)
 RELAY_PORT="${RELAY_PORT-9223}"         # port exposé par le relais socat ("" = pas de relais)
 VNC="${VNC:-0}"
+# noVNC n'a pas de mot de passe : boucle locale par défaut. L'image Docker écoute sur toutes les
+# interfaces du conteneur, et Docker ne publie le port que sur 127.0.0.1 de l'hôte.
+VNC_LISTEN="${VNC_LISTEN:-127.0.0.1:6080}"
+VNC_RFB_PORT="${VNC_RFB_PORT:-5900}"    # port interne de x11vnc (127.0.0.1 seulement)
 PURGE_CACHE="${PURGE_CACHE:-1}"
 PROXY="${PROXY:-}"                      # ex. http://host:3128 ou socks5://host:1080 (sans identifiants)
 EXTRA_CHROME_FLAGS="${EXTRA_CHROME_FLAGS:-}"
@@ -94,11 +98,11 @@ for _ in $(seq 1 50); do [[ -S "/tmp/.X11-unix/X${DISPLAY_NUM}" ]] && break; sle
 
 PIDS=()
 if [[ "$VNC" == "1" ]]; then
-  x11vnc -display "$DISPLAY" -forever -shared -nopw -localhost -rfbport 5900 -quiet &
+  x11vnc -display "$DISPLAY" -forever -shared -nopw -localhost -rfbport "$VNC_RFB_PORT" -quiet &
   PIDS+=($!)
-  websockify --web /usr/share/novnc 6080 localhost:5900 >/dev/null 2>&1 &
+  websockify --web /usr/share/novnc "$VNC_LISTEN" "127.0.0.1:${VNC_RFB_PORT}" >/dev/null 2>&1 &
   PIDS+=($!)
-  log "noVNC sur le port 6080 (vnc.html)"
+  log "noVNC sur ${VNC_LISTEN} (vnc.html)"
 fi
 
 # Chrome headful ignore --remote-debugging-address : il n'écoute que sur 127.0.0.1.

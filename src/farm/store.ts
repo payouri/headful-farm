@@ -10,6 +10,8 @@ import { join } from "node:path";
 
 export const CDP_BASE = 9300;
 export const VNC_BASE = 6300;
+/** Port interne de x11vnc en runtime local (en Docker, chaque conteneur a le sien). */
+export const RFB_BASE = 6600;
 export const DISPLAY_BASE = 100;
 
 export const BROWSERS = ["chrome", "chromium", "cft"] as const;

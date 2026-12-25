@@ -80,6 +80,15 @@ fi
 $FARM release "$P" >/dev/null
 $FARM stop "$P"
 
+# noVNC n'a pas de mot de passe : il répond sur l'URL annoncée, et seulement en boucle locale.
+vnc_url=$($FARM start "$P" --vnc 2>&1 >/dev/null | grep -oE 'http://127\.0\.0\.1:[0-9]+/vnc\.html') || fail "URL noVNC absente"
+curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null "$vnc_url" || fail "noVNC ne répond pas sur $vnc_url"
+vnc_port=$(grep -oE ':[0-9]+/' <<<"$vnc_url" | tr -d ':/')
+listen=$(ss -Hltn "sport = :$vnc_port" | awk '{print $4}')
+echo "noVNC écoute sur : $listen"
+[[ "$listen" == "127.0.0.1:$vnc_port" ]] || fail "noVNC exposé hors de la boucle locale : $listen"
+$FARM stop "$P" --force
+
 # Garde anti-rétrogradation : un profil écrit par une version plus récente ne démarre pas.
 LAST="$FARM_DIR/$P/user-data/Last Version"
 cp "$LAST" "$LAST.bak"

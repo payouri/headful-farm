@@ -31,6 +31,9 @@ RUN BROWSERS="$BROWSERS" CHROME_VERSION="$CHROME_VERSION" CFT_VERSION="$CFT_VERS
     bash /usr/local/bin/install-browsers.sh
 
 ENV HOME=/tmp/home
+# Dans le conteneur, noVNC doit écouter hors boucle locale pour que Docker puisse publier son port
+# (sur 127.0.0.1 de l'hôte uniquement, voir src/farm/runtime.ts).
+ENV VNC_LISTEN=0.0.0.0:6080
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh

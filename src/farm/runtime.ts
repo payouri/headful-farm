@@ -8,7 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CDP_BASE, DISPLAY_BASE, type ProfileConfig, type ProfileStore, VNC_BASE } from "./store.ts";
+import { CDP_BASE, DISPLAY_BASE, type ProfileConfig, type ProfileStore, RFB_BASE, VNC_BASE } from "./store.ts";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const ENTRYPOINT = join(ROOT, "docker", "entrypoint.sh");
@@ -233,6 +233,9 @@ export class LocalRuntime implements Runtime {
       DEBUG_PORT: String(cdpPort(p)),
       RELAY_PORT: "", // Chrome écoute déjà sur 127.0.0.1 de l'hôte
       DISPLAY_NUM: String(DISPLAY_BASE + p.index),
+      // Pas de conteneur pour filtrer : noVNC, sans mot de passe, reste sur la boucle locale.
+      VNC_LISTEN: `127.0.0.1:${vncPort(p)}`,
+      VNC_RFB_PORT: String(RFB_BASE + p.index),
       HOME: home,
       // En root, la sandbox de Chrome refuse de démarrer.
       ...(process.getuid?.() === 0 ? { CHROME_NO_SANDBOX: "1" } : {}),
