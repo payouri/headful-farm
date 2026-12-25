@@ -79,8 +79,14 @@ jobs:
       - uses: docker/setup-buildx-action@v3
       - name: Construire l'image (${{ matrix.browser }} seul)
         uses: docker/build-push-action@v6
+        # La provenance recopie l'événement GitHub (dont l'e-mail de l'auteur du push) dans les logs
+        # et dans l'artefact .dockerbuild, publics tous les deux si le dépôt l'est.
+        env:
+          BUILDX_METADATA_PROVENANCE: disabled
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
         with:
           context: docker
+          provenance: false
           load: true
           tags: headful-farm/chrome:latest
           build-args: BROWSERS=${{ matrix.browser }}
