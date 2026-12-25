@@ -1,4 +1,4 @@
-# 0030. Profils dans `~/.agent-browser-farm/profiles` par défaut
+# 0030. Profils dans `~/.headful-farm/profiles` par défaut
 
 - Statut : Acceptée
 - Date : 2026-12-20
@@ -9,7 +9,7 @@ Avec une CLI lancée depuis n'importe quel dossier par un agent, un défaut rela
 
 ## Décision
 
-Le dossier par défaut devient `~/.agent-browser-farm/profiles` ; `FARM_DIR` le surcharge. `bin/farm` permet d'appeler la CLI depuis n'importe où (`npm link` ou lien dans le `PATH`).
+Le dossier par défaut devient `~/.headful-farm/profiles` ; `FARM_DIR` le surcharge. `bin/farm` permet d'appeler la CLI depuis n'importe où (`npm link` ou lien dans le `PATH`).
 
 ## Alternatives écartées
 

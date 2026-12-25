@@ -50,7 +50,7 @@ export class Farm {
   constructor(opts: { root?: string; runtime?: "docker" | "local" } = {}) {
     // Hors du dépôt par défaut : la CLI est lancée depuis n'importe quel dossier, et les
     // profils contiennent des sessions connectées qui n'ont rien à faire dans un projet.
-    this.store = new ProfileStore(resolve(opts.root ?? process.env.FARM_DIR ?? join(homedir(), ".agent-browser-farm", "profiles")));
+    this.store = new ProfileStore(resolve(opts.root ?? process.env.FARM_DIR ?? join(homedir(), ".headful-farm", "profiles")));
     this.runtimes = { docker: new DockerRuntime(this.store), local: new LocalRuntime(this.store) };
     this.defaultRuntime = opts.runtime ?? defaultRuntimeKind();
   }

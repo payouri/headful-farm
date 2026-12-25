@@ -34,7 +34,7 @@ Pour en ajouter une : copier `template.md`, prendre le numéro suivant, ajouter 
 | 0027 | [En CLI, bail lié au nom du détenteur et prolongé à chaque commande](0027-bail-cli-par-detenteur.md) | Acceptée |
 | 0028 | [État de session et sorties volumineuses gardés sur disque](0028-etat-de-session-sur-disque.md) | Acceptée |
 | 0029 | [Après une action : la nouvelle page ou seulement ce qui a changé](0029-sortie-apres-action.md) | Acceptée |
-| 0030 | [Profils dans `~/.agent-browser-farm/profiles` par défaut](0030-profils-hors-du-depot.md) | Acceptée |
+| 0030 | [Profils dans `~/.headful-farm/profiles` par défaut](0030-profils-hors-du-depot.md) | Acceptée |
 | 0031 | [CI GitHub Actions à chaque push sur `main` et sur les PR](0031-ci-github-actions.md) | Acceptée |
 | 0032 | [Sandbox de Chrome par espaces de noms utilisateur, avec un profil seccomp dédié](0032-sandbox-espaces-de-noms.md) | Acceptée |
 | 0033 | [Une image avec trois navigateurs, choisi par profil (Chrome stable par défaut)](0033-image-multi-navigateurs.md) | Acceptée |

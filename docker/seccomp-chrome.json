@@ -1229,7 +1229,7 @@
     "setns"
    ],
    "action": "SCMP_ACT_ALLOW",
-   "comment": "agent-browser-farm : espaces de noms utilisateur pour la sandbox de Chrome (sans CAP_SYS_ADMIN)"
+   "comment": "headful-farm : espaces de noms utilisateur pour la sandbox de Chrome (sans CAP_SYS_ADMIN)"
   }
  ]
 }

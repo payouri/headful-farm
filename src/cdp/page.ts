@@ -302,7 +302,7 @@ export class Page {
   private async isolatedContext(): Promise<number> {
     if (this.isolatedId !== undefined) return this.isolatedId;
     const { frameId } = await this.mainFrame();
-    const { executionContextId } = await this.send("Page.createIsolatedWorld", { frameId, worldName: "__abf" });
+    const { executionContextId } = await this.send("Page.createIsolatedWorld", { frameId, worldName: "__farm" });
     this.isolatedId = executionContextId;
     return executionContextId;
   }

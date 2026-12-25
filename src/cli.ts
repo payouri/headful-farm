@@ -46,7 +46,7 @@
  * Image
  *   farm build [--browsers "chrome chromium cft"] [--chrome-version X] [--cft-version Y]
  *
- * Environnement : FARM_DIR (défaut ~/.agent-browser-farm/profiles), FARM_RUNTIME (docker | local),
+ * Environnement : FARM_DIR (défaut ~/.headful-farm/profiles), FARM_RUNTIME (docker | local),
  * FARM_IMAGE, FARM_DOCKER_BIN (docker ou podman), FARM_CHROME_BIN ou FARM_BIN_<NAVIGATEUR> (runtime local), FARM_HOLDER, FARM_LEASE_TTL,
  * FARM_ALLOW_DOWNGRADE=1 (ouvrir un profil écrit par une version plus récente, à tes risques).
  */

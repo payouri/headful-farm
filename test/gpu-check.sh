@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Teste le rendu GPU sur une vraie machine (ex. la machine de test), sans droits root.
-#   git clone <url-du-dépôt> agent-browser-farm && agent-browser-farm/test/gpu-check.sh
+#   git clone <url-du-dépôt> headful-farm && headful-farm/test/gpu-check.sh
 # Construit l'image (Chrome seul), lance un profil sans GPU puis un par moteur
 # (vulkan, gl-egl, gl), lit ce que voit la page, et affiche un résumé à recoller.
 # Options : --no-build (réutiliser l'image), --keep (garder les profils de test).
@@ -21,7 +21,7 @@ say() { printf '\n== %s\n' "$*"; }
 # --- Node 22 sans root, si besoin ---------------------------------------------------
 node_major() { node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
 if [[ "$(node_major)" -lt 22 ]] 2>/dev/null || ! command -v node >/dev/null; then
-  NODE_DIR="$HOME/.cache/agent-browser-farm/node"
+  NODE_DIR="$HOME/.cache/headful-farm/node"
   if [[ ! -x "$NODE_DIR/bin/node" ]]; then
     say "téléchargement de Node 22 dans $NODE_DIR"
     base="https://nodejs.org/dist/latest-v22.x"

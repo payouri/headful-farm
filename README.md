@@ -1,9 +1,12 @@
-# agent-browser-farm
+# headful-farm
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Des profils Chrome **headful** isolés, un conteneur Docker par profil, pilotés en CDP par un agent.
-Chrome tourne sur un écran virtuel (Xvfb) : il ne touche ni à ton bureau, ni à ta souris, ni à ton focus.
+Une ferme de profils Chrome **headful** pour agents IA. Chaque profil vit dans son propre conteneur
+Docker, avec ses cookies, sa langue, son fuseau et son proxy, et se pilote avec la commande `farm`.
+
+« Headful » veut dire que Chrome s'affiche pour de vrai, avec sa fenêtre et ses barres. Il tourne
+sur un écran virtuel (Xvfb) : il ne touche ni à ton bureau, ni à ta souris, ni à ton focus.
 
 Trois objectifs :
 
@@ -23,7 +26,7 @@ farm doctor p1                             # l'empreinte colle-t-elle aux régla
 farm ls
 ```
 
-Les profils vivent dans `~/.agent-browser-farm/profiles` (`FARM_DIR` pour changer).
+Les profils vivent dans `~/.headful-farm/profiles` (`FARM_DIR` pour changer).
 Sans Docker (Linux avec Xvfb et Chrome installés) : `FARM_RUNTIME=local`, et
 `FARM_CHROME_BIN` si Chrome n'est pas trouvé tout seul.
 
@@ -69,7 +72,7 @@ L'image contient trois navigateurs ; chaque profil choisit le sien.
 farm build --browsers "chrome chromium"     # n'installer que certains navigateurs
 farm create p-chrome --browser chrome   --proxy http://ip1:port
 farm create p-chromium --browser chromium --proxy http://ip2:port
-farm set p-chrome --browser cft            # changer de navigateur (au prochain démarrage)
+farm set p-chrome --browser cft             # changer de navigateur (au prochain démarrage)
 ```
 
 Au fil de l'utilisation, le journal (`journal.jsonl` dans le dossier des profils) compte les pages
@@ -78,8 +81,8 @@ fréquence) sont détectés tout seuls ; les autres se signalent à la main :
 
 ```bash
 farm incident p-chrome logout --site exemple.fr --note "déconnecté après 40 pages"
-farm incident p-chrome --undo              # faux positif détecté automatiquement
-farm rank --since 30d --site exemple.fr   # du plus repéré au moins repéré
+farm incident p-chrome --undo               # faux positif détecté automatiquement
+farm rank --since 30d --site exemple.fr     # du plus repéré au moins repéré
 ```
 
 Le score est la somme pondérée des incidents (blocage 10, vérification 4, déconnexion 3,
@@ -96,7 +99,7 @@ Côté code (orchestrateur, scripts), tout passe par `Farm` ; la CLI n'en est qu
 ```ts
 import { Farm, Browser } from "./src/index.ts";
 
-const farm = new Farm();                       // profils dans ./profiles (ou $FARM_DIR)
+const farm = new Farm();                       // profils dans ~/.headful-farm/profiles (ou $FARM_DIR)
 
 // Bail exclusif : un seul agent par profil. Lance le profil si besoin,
 // renouvelle le bail en tâche de fond tant que le processus vit.

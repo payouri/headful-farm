@@ -76,7 +76,7 @@ export async function cdpAlive(port: number): Promise<boolean> {
 
 // --- Docker --------------------------------------------------------------------
 
-export const containerName = (name: string) => `abf-${name}`;
+export const containerName = (name: string) => `farm-${name}`;
 
 const hasCommand = (c: string) => spawnSync("sh", ["-c", `command -v ${c}`]).status === 0;
 
@@ -108,7 +108,7 @@ export class DockerRuntime implements Runtime {
 
   /** Podman exige un nom complet pour une image locale (pas de résolution de nom court). */
   get image(): string {
-    return this.imageOverride ?? `${this.engine.podman ? "localhost/" : ""}agent-browser-farm/chrome:latest`;
+    return this.imageOverride ?? `${this.engine.podman ? "localhost/" : ""}headful-farm/chrome:latest`;
   }
 
   private docker(args: string[], quiet = false): string {
@@ -140,7 +140,7 @@ export class DockerRuntime implements Runtime {
       "run", "-d",
       "--name", containerName(p.name),
       ...identity,
-      "--label", "agent-browser-farm=1",
+      "--label", "headful-farm=1",
       "-v", `${this.store.userDataDir(p.name)}:/profile`,
       // Boucle locale seulement : le port CDP donne le contrôle total du navigateur.
       "-p", `127.0.0.1:${cdpPort(p)}:9223`,

@@ -1,6 +1,6 @@
 ---
 name: browser-farm
-description: Naviguer sur un vrai site web avec un profil Chrome isolé (headful, sessions persistantes) via la CLI `farm` — ouvrir une page, lire ses éléments, cliquer, remplir un formulaire, lire le texte. À utiliser dès qu'une tâche demande d'agir dans un navigateur avec un profil géré par agent-browser-farm.
+description: Naviguer sur un vrai site web avec un profil Chrome isolé (headful, sessions persistantes) via la CLI `farm` — ouvrir une page, lire ses éléments, cliquer, remplir un formulaire, lire le texte. À utiliser dès qu'une tâche demande d'agir dans un navigateur avec un profil géré par headful-farm.
 ---
 
 # Naviguer avec `farm`

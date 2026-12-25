@@ -38,8 +38,8 @@ ENV VNC_LISTEN=0.0.0.0:6080
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
-LABEL org.opencontainers.image.title="agent-browser-farm" \
-      agent-browser-farm.browsers="${BROWSERS}"
+LABEL org.opencontainers.image.title="headful-farm" \
+      headful-farm.browsers="${BROWSERS}"
 
 # 9223 : relais CDP (Chrome headful n'écoute que sur 127.0.0.1 dans le conteneur).
 # 6080 : noVNC, seulement si VNC=1.
